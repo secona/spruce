@@ -18,8 +18,11 @@ namespace spruce {
 /// f16 input, accumulator, and output.
 ///
 /// https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#warp-level-matrix-shape
+///
+/// m8n8k4 is exempt from this list due to it being a special case. The docs
+/// also noted that its optimized for sm_70, while our main target is sm_86 and
+/// up.
 enum class MMAShapeKind {
-  m8n8k4,
   m16n8k8,
   m16n8k16,
 };
