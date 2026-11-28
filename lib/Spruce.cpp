@@ -1,5 +1,6 @@
 #include "spruce/Spruce.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
+#include "spruce/Dialect/Spruce/IR/SpruceAttributes.h"
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
 #include "spruce/Pipelines/SprucePipeline.h"
 
@@ -7,9 +8,11 @@
 
 #include "adlet/graph.hpp"
 
+#include "mlir/Dialect/Linalg/IR/Linalg.h"
 #include "mlir/ExecutionEngine/CRunnerUtils.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/ExecutionEngine/OptUtils.h"
+#include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/InitAllDialects.h"
 #include "mlir/InitAllExtensions.h"
@@ -24,10 +27,72 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 
 namespace spruce {
+
+namespace {
+
+constexpr std::int64_t chunkSize = 64;
+
+mlir::DenseI64ArrayAttr chunkBitsToWords(mlir::MLIRContext *ctx,
+                                         const SparsityVector &mask,
+                                         int extent) {
+  std::vector<int64_t> out;
+
+  const size_t numChunks = (extent + chunkSize - 1) / chunkSize;
+  for (size_t c = 0; c < numChunks; c++) {
+    const size_t offset = c * chunkSize;
+    const size_t numBits = std::min<size_t>(chunkSize, extent - offset);
+
+    uint64_t bits = 0;
+    for (size_t i = 0; i < numBits; i++) {
+      if (mask.test(offset + i))
+        bits |= uint64_t{1} << i;
+    }
+
+    out.push_back(bits);
+  }
+
+  return mlir::DenseI64ArrayAttr::get(ctx, out);
+}
+
+void attachOutputSparsity(mlir::ModuleOp module,
+                          std::shared_ptr<adlet::Tensor> out) {
+  mlir::linalg::GenericOp target;
+  module.walk([&](mlir::linalg::GenericOp op) {
+    auto bind = op->getAttrOfType<mlir::StringAttr>("spruce.bind");
+    if (bind && bind.getValue() == "out") {
+      if (target)
+        throw std::runtime_error("multiple linalg.generic ops bind 'out'");
+      target = op;
+    }
+  });
+
+  if (!target)
+    throw std::runtime_error("no linalg.generic op with bind 'out'");
+
+  auto *ctx = module.getContext();
+  ctx->getOrLoadDialect<mlir::spruce::SpruceDialect>();
+  mlir::Builder builder(ctx);
+
+  auto rows = mlir::spruce::DimMaskAttr::get(
+      ctx, out->sizes[0],
+      mlir::DenseI64ArrayAttr::get(
+          ctx, chunkBitsToWords(ctx, out->sparsities[0], out->sizes[0])));
+  auto cols = mlir::spruce::DimMaskAttr::get(
+      ctx, out->sizes[1],
+      mlir::DenseI64ArrayAttr::get(
+          ctx, chunkBitsToWords(ctx, out->sparsities[1], out->sizes[1])));
+
+  auto sparsityAttr = mlir::spruce::SparsityAttr::get(ctx, {rows, cols});
+  target->setAttr("spruce.sparsity", sparsityAttr);
+  target->removeAttr("spruce.bind");
+}
+
+} // namespace
 
 // -----------------------------------------------------------------------------
 // InputTensor
@@ -90,7 +155,18 @@ Timing Kernel::compile() {
   std::transform(ins.begin(), ins.end(), inputs.begin(),
                  [](const InputTensor &t) { return t.adletTensor; });
 
-  runSparsityAnalysis(inputs, einsum);
+  // runSparsityAnalysis(inputs, einsum);
+
+  int rows = inputs[0]->sizes[0];
+  int cols = inputs[1]->sizes[1];
+
+  auto out =
+      std::make_shared<adlet::Tensor>(std::vector<int>{rows, cols}, "out");
+
+  auto op = std::make_shared<adlet::Einsum>(inputs, out, einsum);
+
+  auto graph = adlet::Graph::build_graph(inputs, out, {op});
+  graph.run_propagation();
 
   t.tick("spa");
 
@@ -102,6 +178,8 @@ Timing Kernel::compile() {
       mlir::parseSourceString<mlir::ModuleOp>(mlirSrc, &mlirContext);
   if (!module)
     throw std::runtime_error("Failed to parse the built-in Spruce kernel");
+
+  attachOutputSparsity(*module, out);
 
   // Lower using -spruce-pipeline to LLVM dialecct.
   mlir::PassManager pm(&mlirContext);
