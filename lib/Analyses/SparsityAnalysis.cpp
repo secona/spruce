@@ -29,7 +29,8 @@ std::bitset<256> chunk(std::bitset<2048> original, int rows, int cols) {
 
 } // namespace
 
-void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins) {
+void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins,
+                         const std::string &einsum) {
   // int rows = 2;
   // int cols = 2;
 
@@ -41,9 +42,9 @@ void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins) {
   auto out =
       std::make_shared<adlet::Tensor>(std::vector<int>{rows, cols}, "out");
 
-  auto einsum = std::make_shared<adlet::Einsum>(ins, out, "ij,jk->ik");
+  auto op = std::make_shared<adlet::Einsum>(ins, out, einsum);
 
-  auto graph = adlet::Graph::build_graph(ins, out, {einsum});
+  auto graph = adlet::Graph::build_graph(ins, out, {op});
   graph.run_propagation();
 
   for (int i = 0; i < rows; ++i)

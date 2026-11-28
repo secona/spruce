@@ -27,7 +27,8 @@ enum class MMAShapeKind {
   m16n8k16,
 };
 
-void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins);
+void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins,
+                         const std::string &einsum);
 
 } // namespace spruce
 

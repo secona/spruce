@@ -90,7 +90,7 @@ Timing Kernel::compile() {
   std::transform(ins.begin(), ins.end(), inputs.begin(),
                  [](const InputTensor &t) { return t.adletTensor; });
 
-  runSparsityAnalysis(inputs);
+  runSparsityAnalysis(inputs, einsum);
 
   t.tick("spa");
 
