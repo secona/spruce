@@ -54,17 +54,17 @@ void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins,
     std::cout << out->sparsities[1][i];
   std::cout << '\n';
 
-  std::vector<std::bitset<256>> chunked{
-    chunk(out->sparsities[0], rows, cols),
-    chunk(out->sparsities[1], rows, cols),
-  };
-
-  for (int i = 0; i < (rows + 7) / 8; ++i)
-    std::cout << chunked[0][i];
-  std::cout << '\n';
-  for (int i = 0; i < (cols + 7) / 8; ++i)
-    std::cout << chunked[1][i];
-  std::cout << '\n';
+  // std::vector<std::bitset<256>> chunked{
+  //   chunk(out->sparsities[0], rows, cols),
+  //   chunk(out->sparsities[1], rows, cols),
+  // };
+  //
+  // for (int i = 0; i < (rows + 7) / 8; ++i)
+  //   std::cout << chunked[0][i];
+  // std::cout << '\n';
+  // for (int i = 0; i < (cols + 7) / 8; ++i)
+  //   std::cout << chunked[1][i];
+  // std::cout << '\n';
 }
 
 } // namespace spruce
