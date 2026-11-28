@@ -22,10 +22,7 @@ func.func @spgemm(
       "parallel",
       "reduction"
     ],
-    spruce.sparsity = #spruce.sparsity<[
-      #spruce.dim_mask<16, [65535]>,
-      #spruce.dim_mask<8, [255]>
-    ]>
+    spruce.bind = "out"
   } ins(%a, %b : tensor<16x8xf16>, tensor<8x8xf16>)
     outs(%init : tensor<16x8xf16>) {
     ^bb0(%lhs: f16, %rhs: f16, %acc: f16):
