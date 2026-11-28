@@ -47,6 +47,7 @@ void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins,
   auto graph = adlet::Graph::build_graph(ins, out, {op});
   graph.run_propagation();
 
+  std::cout << "-- out\n";
   for (int i = 0; i < rows; ++i)
     std::cout << out->sparsities[0][i];
   std::cout << '\n';
@@ -54,11 +55,20 @@ void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins,
     std::cout << out->sparsities[1][i];
   std::cout << '\n';
 
+  std::cout << "-- ins[0]\n";
+  for (int i = 0; i < rows; ++i)
+    std::cout << ins[0]->sparsities[0][i];
+  std::cout << '\n';
+  for (int i = 0; i < cols; ++i)
+    std::cout << ins[0]->sparsities[1][i];
+  std::cout << '\n';
+
   std::vector<std::bitset<256>> chunked{
     chunk(out->sparsities[0], rows),
     chunk(out->sparsities[1], cols),
   };
 
+  std::cout << "-- chunked\n";
   for (int i = 0; i < (rows + 7) / 8; ++i)
     std::cout << chunked[0][i];
   std::cout << '\n';
