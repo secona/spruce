@@ -9,10 +9,10 @@ namespace spruce {
 
 namespace {
 
-std::bitset<256> chunk(std::bitset<2048> original, int rows, int cols) {
+std::bitset<256> chunk(std::bitset<2048> original, int n) {
   std::bitset<256> result;
 
-  for (int i = 0; i < (rows * cols + 7) / 8; ++i) {
+  for (int i = 0; i < (n + 7) / 8; ++i) {
     const std::size_t offset = i * 8;
     bool set = false;
     for (std::size_t j = 0; j < 8; ++j) {
@@ -54,17 +54,17 @@ void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins,
     std::cout << out->sparsities[1][i];
   std::cout << '\n';
 
-  // std::vector<std::bitset<256>> chunked{
-  //   chunk(out->sparsities[0], rows, cols),
-  //   chunk(out->sparsities[1], rows, cols),
-  // };
-  //
-  // for (int i = 0; i < (rows + 7) / 8; ++i)
-  //   std::cout << chunked[0][i];
-  // std::cout << '\n';
-  // for (int i = 0; i < (cols + 7) / 8; ++i)
-  //   std::cout << chunked[1][i];
-  // std::cout << '\n';
+  std::vector<std::bitset<256>> chunked{
+    chunk(out->sparsities[0], rows),
+    chunk(out->sparsities[1], cols),
+  };
+
+  for (int i = 0; i < (rows + 7) / 8; ++i)
+    std::cout << chunked[0][i];
+  std::cout << '\n';
+  for (int i = 0; i < (cols + 7) / 8; ++i)
+    std::cout << chunked[1][i];
+  std::cout << '\n';
 }
 
 } // namespace spruce

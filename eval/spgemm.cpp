@@ -38,10 +38,10 @@ func.func @spgemm(
 )mlir";
 
 int main() {
-  spruce::InputTensor A("A", "data/a_top_ones.mtx");
+  spruce::InputTensor A("A", "./data/G11-real.mtx");
   A.read();
 
-  spruce::InputTensor B("B", "data/b_ones.mtx");
+  spruce::InputTensor B("B", "./data/G11-real.mtx");
   B.read();
 
   spruce::Kernel kernel("ij,jk->ik", mlirSrc, {A, B});
