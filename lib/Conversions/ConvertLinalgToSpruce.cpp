@@ -6,6 +6,7 @@
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Utils/StructuredOpsUtils.h"
+#include "mlir/IR/AttrTypeSubElements.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/DialectConversion.h"
@@ -102,7 +103,10 @@ struct LinalgGenericLowering : OpRewritePattern<linalg::GenericOp> {
 
   LogicalResult matchAndRewrite(linalg::GenericOp op,
                                 PatternRewriter &rewriter) const override {
-    auto sparsityAttr = op->getAttrOfType<SparsityAttr>("spruce.sparsity");
+    SparsityAttr sparsityAttr;
+    if (op.getNumResults() == 1)
+      if (auto type = dyn_cast<RankedTensorType>(op.getResult(0).getType()))
+        sparsityAttr = dyn_cast_or_null<SparsityAttr>(type.getEncoding());
     if (!sparsityAttr)
       return failure();
 
@@ -157,7 +161,18 @@ struct ConvertLinalgToSpruce
 
     if (applyPartialConversion(getOperation(), target, std::move(patterns))
             .failed())
-      signalPassFailure();
+      return signalPassFailure();
+
+    AttrTypeReplacer replacer;
+    replacer.addReplacement([](RankedTensorType type) -> std::optional<Type> {
+      if (isa_and_nonnull<SparsityAttr>(type.getEncoding()))
+        return RankedTensorType::get(type.getShape(), type.getElementType());
+      return std::nullopt;
+    });
+
+    replacer.recursivelyReplaceElementsIn(getOperation(), /*replaceAttrs=*/true,
+                                          /*replaceLocs=*/false,
+                                          /*replaceTypes=*/true);
   }
 };
 

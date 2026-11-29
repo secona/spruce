@@ -2,13 +2,19 @@
 
 // CHECK-LABEL: llvm.func @spgemm
 
+#active = #spruce.dim_mask<64, [1]>
+#full = #spruce.dim_mask<64, [-1]>
+!lhs = tensor<64x64xf16, #spruce.sparsity<[#active, #full]>>
+!rhs = tensor<64x64xf16, #spruce.sparsity<[#full, #active]>>
+!out = tensor<64x64xf16, #spruce.sparsity<[#active, #active]>>
+
 func.func @spgemm(
-  %A: tensor<64x64xf16>,
-  %B: tensor<64x64xf16>
-) -> tensor<64x64xf16> {
+  %A: !lhs,
+  %B: !rhs
+) -> !out {
   %zero = arith.constant 0.0 : f16
-  %empty = tensor.empty() : tensor<64x64xf16>
-  %C = linalg.fill ins(%zero : f16) outs(%empty : tensor<64x64xf16>) -> tensor<64x64xf16>
+  %empty = tensor.empty() : !out
+  %C = linalg.fill ins(%zero : f16) outs(%empty : !out) -> !out
   %result = linalg.generic {
     indexing_maps = [
       affine_map<(i,k,j) -> (i,j)>,
@@ -19,14 +25,13 @@ func.func @spgemm(
       "parallel",
       "parallel",
       "reduction"
-    ],
-    spruce.bind = "out"
-  } ins(%A, %B: tensor<64x64xf16>, tensor<64x64xf16>)
-    outs(%C: tensor<64x64xf16>) {
+    ]
+  } ins(%A, %B: !lhs, !rhs)
+    outs(%C: !out) {
     ^bb0(%a: f16, %b: f16, %c: f16):
       %product = arith.mulf %a, %b : f16
       %sum = arith.addf %c, %product : f16
       linalg.yield %sum : f16
-  } -> tensor<64x64xf16>
-  return %result : tensor<64x64xf16>
+  } -> !out
+  return %result : !out
 }

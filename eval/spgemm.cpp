@@ -3,8 +3,8 @@
 
 constexpr char mlirSrc[] = R"mlir(
 func.func @spgemm(
-  %a: tensor<16x8xf16>,
-  %b: tensor<8x8xf16>
+  %a: tensor<16x8xf16> {spruce.bind = "A"},
+  %b: tensor<8x8xf16> {spruce.bind = "B"}
 ) -> tensor<16x8xf16> {
   %zero = arith.constant 0.0 : f16
   %empty = tensor.empty() : tensor<16x8xf16>
@@ -52,11 +52,11 @@ int main() {
 
   auto c = kernel.getResult();
 
-  for (int64_t row = 0; row < c.sizes[0]; ++row) {
-    for (int64_t col = 0; col < c.sizes[1]; ++col) {
-      auto index = c.offset + row * c.strides[0] + col * c.strides[1];
-      std::cout << (col ? " " : "") << static_cast<float>(c.data[index]);
-    }
-    std::cout << '\n';
-  }
+  // for (int64_t row = 0; row < c.sizes[0]; ++row) {
+  //   for (int64_t col = 0; col < c.sizes[1]; ++col) {
+  //     auto index = c.offset + row * c.strides[0] + col * c.strides[1];
+  //     std::cout << (col ? " " : "") << static_cast<float>(c.data[index]);
+  //   }
+  //   std::cout << '\n';
+  // }
 }

@@ -8,7 +8,9 @@
 
 #include "adlet/graph.hpp"
 
+#include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
+#include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/ExecutionEngine/CRunnerUtils.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/ExecutionEngine/OptUtils.h"
@@ -59,7 +61,24 @@ mlir::DenseI64ArrayAttr chunkBitsToWords(mlir::MLIRContext *ctx,
   return mlir::DenseI64ArrayAttr::get(ctx, out);
 }
 
+mlir::RankedTensorType encodedType(mlir::Type type,
+                                   const adlet::Tensor &tensor) {
+  auto ranked = mlir::dyn_cast<mlir::RankedTensorType>(type);
+
+  auto *ctx = type.getContext();
+  llvm::SmallVector<mlir::spruce::DimMaskAttr> dims;
+  for (auto [extent, mask] :
+       llvm::zip_equal(ranked.getShape(), tensor.sparsities)) {
+    dims.push_back(mlir::spruce::DimMaskAttr::get(
+        ctx, extent, chunkBitsToWords(ctx, mask, extent)));
+  }
+
+  return mlir::RankedTensorType::Builder(ranked).setEncoding(
+      mlir::spruce::SparsityAttr::get(ctx, dims));
+}
+
 void attachOutputSparsity(mlir::ModuleOp module,
+                          llvm::ArrayRef<InputTensor> inputs,
                           std::shared_ptr<adlet::Tensor> out) {
   mlir::linalg::GenericOp target;
   module.walk([&](mlir::linalg::GenericOp op) {
@@ -76,19 +95,47 @@ void attachOutputSparsity(mlir::ModuleOp module,
 
   auto *ctx = module.getContext();
   ctx->getOrLoadDialect<mlir::spruce::SpruceDialect>();
-  mlir::Builder builder(ctx);
 
-  auto rows = mlir::spruce::DimMaskAttr::get(
-      ctx, out->sizes[0],
-      mlir::DenseI64ArrayAttr::get(
-          ctx, chunkBitsToWords(ctx, out->sparsities[0], out->sizes[0])));
-  auto cols = mlir::spruce::DimMaskAttr::get(
-      ctx, out->sizes[1],
-      mlir::DenseI64ArrayAttr::get(
-          ctx, chunkBitsToWords(ctx, out->sparsities[1], out->sizes[1])));
+  auto func = target->getParentOfType<mlir::func::FuncOp>();
 
-  auto sparsityAttr = mlir::spruce::SparsityAttr::get(ctx, {rows, cols});
-  target->setAttr("spruce.sparsity", sparsityAttr);
+  for (auto arg : func.getArguments()) {
+    auto index = arg.getArgNumber();
+    auto bind = func.getArgAttrOfType<mlir::StringAttr>(index, "spruce.bind");
+    if (!bind)
+      continue;
+
+    auto input = llvm::find_if(inputs, [&](const InputTensor &input) {
+      return bind.getValue() == input.name;
+    });
+
+    arg.setType(encodedType(arg.getType(), *input->adletTensor));
+    func.removeArgAttr(index, "spruce.bind");
+  }
+
+  auto result = target.getResult(0);
+  auto outputType = encodedType(result.getType(), *out);
+
+  auto *init = target.getDpsInitOperand(0);
+  auto dest = init->get();
+
+  // Maybe not find linalg.fill?
+  auto fill = dest.getDefiningOp<mlir::linalg::FillOp>();
+  auto empty = fill ? fill.getDpsInitOperand(0)->get() : dest;
+
+  empty.setType(outputType);
+  dest.setType(outputType);
+  result.setType(outputType);
+
+  for (auto &block : func.getBody()) {
+    if (auto ret =
+            mlir::dyn_cast<mlir::func::ReturnOp>(block.getTerminator())) {
+      func.setType(mlir::FunctionType::get(
+          module.getContext(), func.getBody().front().getArgumentTypes(),
+          ret.getOperandTypes()));
+      break;
+    }
+  }
+
   target->removeAttr("spruce.bind");
 }
 
@@ -153,7 +200,10 @@ Timing Kernel::compile() {
 
   std::vector<std::shared_ptr<adlet::Tensor>> inputs(ins.size());
   std::transform(ins.begin(), ins.end(), inputs.begin(),
-                 [](const InputTensor &t) { return t.adletTensor; });
+                 [](const InputTensor &t) {
+                   return std::make_shared<adlet::Tensor>(
+                       t.adletTensor->sizes, t.adletTensor->sparsities, t.name);
+                 });
 
   // runSparsityAnalysis(inputs, einsum);
 
@@ -179,7 +229,7 @@ Timing Kernel::compile() {
   if (!module)
     throw std::runtime_error("Failed to parse the built-in Spruce kernel");
 
-  attachOutputSparsity(*module, out);
+  attachOutputSparsity(*module, ins, out);
 
   // Lower using -spruce-pipeline to LLVM dialecct.
   mlir::PassManager pm(&mlirContext);
