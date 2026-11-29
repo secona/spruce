@@ -32,7 +32,6 @@ add_subdirectory(third_party)
 add_subdirectory(include)
 add_subdirectory(lib)
 add_subdirectory(tools)
-add_subdirectory(bin)
 add_subdirectory(eval)
 
 option(SPRUCE_INCLUDE_TESTS "Include the Spruce regression tests" ON)
