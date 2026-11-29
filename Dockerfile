@@ -63,8 +63,7 @@ RUN cmake \
         -DBUILD_TESTING=OFF \
     && cmake \
         --build /src/spruce/build \
-        --parallel "${BUILD_JOBS:-$(nproc)}" \
-        --target spruce spruce-opt
+        --parallel "${BUILD_JOBS:-$(nproc)}"
 
 WORKDIR /eval
 
