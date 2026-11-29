@@ -29,7 +29,7 @@ target_link_libraries(Spruce
   adlet
   PRIVATE
   SprucePipeline
-  SpruceUtils
+  SpruceTransforms
   MLIRExecutionEngine
   MLIRParser
   MLIRRegisterAllDialects

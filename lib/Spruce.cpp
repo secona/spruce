@@ -1,21 +1,16 @@
 #include "spruce/Spruce.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
-#include "spruce/Dialect/Spruce/IR/SpruceAttributes.h"
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
+#include "spruce/Dialect/Spruce/Transforms/Passes.h"
 #include "spruce/Pipelines/SprucePipeline.h"
 
-#include "spruce/Utils/SparsityBitset.h"
 #include "taco/tensor.h"
 
 #include "adlet/graph.hpp"
 
-#include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/Linalg/IR/Linalg.h"
-#include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/ExecutionEngine/CRunnerUtils.h"
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/ExecutionEngine/OptUtils.h"
-#include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/InitAllDialects.h"
 #include "mlir/InitAllExtensions.h"
@@ -35,91 +30,6 @@
 #include <utility>
 
 namespace spruce {
-
-namespace {
-
-mlir::RankedTensorType encodedType(mlir::Type type,
-                                   const adlet::Tensor &tensor) {
-  auto ranked = mlir::dyn_cast<mlir::RankedTensorType>(type);
-  llvm::SmallVector<int64_t> shape(tensor.sizes.begin(), tensor.sizes.end());
-
-  auto *ctx = type.getContext();
-  llvm::SmallVector<mlir::spruce::DimMaskAttr> dims;
-  for (auto [extent, mask] : llvm::zip_equal(shape, tensor.sparsities)) {
-    auto arrayAttr =
-        mlir::DenseI64ArrayAttr::get(ctx, chunkBitsToWordsArray(mask, extent));
-    dims.push_back(mlir::spruce::DimMaskAttr::get(ctx, extent, arrayAttr));
-  }
-
-  return mlir::RankedTensorType::Builder(ranked).setShape(shape).setEncoding(
-      mlir::spruce::SparsityAttr::get(ctx, dims));
-}
-
-void attachOutputSparsity(mlir::ModuleOp module,
-                          llvm::ArrayRef<InputTensor> inputs,
-                          std::shared_ptr<adlet::Tensor> out) {
-  mlir::linalg::GenericOp target;
-  module.walk([&](mlir::linalg::GenericOp op) {
-    auto bind = op->getAttrOfType<mlir::StringAttr>("spruce.bind");
-    if (bind && bind.getValue() == "out") {
-      if (target)
-        throw std::runtime_error("multiple linalg.generic ops bind 'out'");
-      target = op;
-    }
-  });
-
-  if (!target)
-    throw std::runtime_error("no linalg.generic op with bind 'out'");
-
-  auto *ctx = module.getContext();
-  ctx->getOrLoadDialect<mlir::spruce::SpruceDialect>();
-
-  auto func = target->getParentOfType<mlir::func::FuncOp>();
-
-  for (auto arg : func.getArguments()) {
-    auto index = arg.getArgNumber();
-    auto bind = func.getArgAttrOfType<mlir::StringAttr>(index, "spruce.bind");
-    if (!bind)
-      continue;
-
-    auto input = llvm::find_if(inputs, [&](const InputTensor &input) {
-      return bind.getValue() == input.name;
-    });
-
-    arg.setType(encodedType(arg.getType(), *input->adletTensor));
-    func.removeArgAttr(index, "spruce.bind");
-  }
-
-  auto result = target.getResult(0);
-  auto outputType = encodedType(result.getType(), *out);
-
-  auto *init = target.getDpsInitOperand(0);
-  auto dest = init->get();
-
-  // Maybe not find linalg.fill?
-  auto fill = dest.getDefiningOp<mlir::linalg::FillOp>();
-  auto empty = fill ? fill.getDpsInitOperand(0)->get() : dest;
-
-  if (auto alloc = empty.getDefiningOp<mlir::tensor::EmptyOp>())
-    alloc.getDynamicSizesMutable().clear();
-  empty.setType(outputType);
-  dest.setType(outputType);
-  result.setType(outputType);
-
-  for (auto &block : func.getBody()) {
-    if (auto ret =
-            mlir::dyn_cast<mlir::func::ReturnOp>(block.getTerminator())) {
-      func.setType(mlir::FunctionType::get(
-          module.getContext(), func.getBody().front().getArgumentTypes(),
-          ret.getOperandTypes()));
-      break;
-    }
-  }
-
-  target->removeAttr("spruce.bind");
-}
-
-} // namespace
 
 // -----------------------------------------------------------------------------
 // InputTensor
@@ -204,10 +114,8 @@ Timing Kernel::compile() {
   if (!module)
     throw std::runtime_error("Failed to parse the built-in Spruce kernel");
 
-  attachOutputSparsity(*module, ins, out);
-
-  // Lower using -spruce-pipeline to LLVM dialecct.
   mlir::PassManager pm(&mlirContext);
+  pm.addPass(mlir::spruce::createAttachSparsityPass(ins, out));
   mlir::spruce::buildSprucePipeline(pm);
   if (pm.run(*module).failed())
     throw std::runtime_error("Failed to lower the built-in Spruce kernel");
