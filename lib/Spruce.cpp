@@ -64,16 +64,16 @@ mlir::DenseI64ArrayAttr chunkBitsToWords(mlir::MLIRContext *ctx,
 mlir::RankedTensorType encodedType(mlir::Type type,
                                    const adlet::Tensor &tensor) {
   auto ranked = mlir::dyn_cast<mlir::RankedTensorType>(type);
+  llvm::SmallVector<int64_t> shape(tensor.sizes.begin(), tensor.sizes.end());
 
   auto *ctx = type.getContext();
   llvm::SmallVector<mlir::spruce::DimMaskAttr> dims;
-  for (auto [extent, mask] :
-       llvm::zip_equal(ranked.getShape(), tensor.sparsities)) {
+  for (auto [extent, mask] : llvm::zip_equal(shape, tensor.sparsities)) {
     dims.push_back(mlir::spruce::DimMaskAttr::get(
         ctx, extent, chunkBitsToWords(ctx, mask, extent)));
   }
 
-  return mlir::RankedTensorType::Builder(ranked).setEncoding(
+  return mlir::RankedTensorType::Builder(ranked).setShape(shape).setEncoding(
       mlir::spruce::SparsityAttr::get(ctx, dims));
 }
 
@@ -122,6 +122,8 @@ void attachOutputSparsity(mlir::ModuleOp module,
   auto fill = dest.getDefiningOp<mlir::linalg::FillOp>();
   auto empty = fill ? fill.getDpsInitOperand(0)->get() : dest;
 
+  if (auto alloc = empty.getDefiningOp<mlir::tensor::EmptyOp>())
+    alloc.getDynamicSizesMutable().clear();
   empty.setType(outputType);
   dest.setType(outputType);
   result.setType(outputType);
@@ -207,6 +209,13 @@ Timing Kernel::compile() {
 
   // runSparsityAnalysis(inputs, einsum);
 
+  if (inputs.size() != 2 || inputs[0]->sizes.size() != 2 ||
+      inputs[1]->sizes.size() != 2)
+    throw std::runtime_error("SpGEMM requires two matrices");
+  if (inputs[0]->sizes[1] != inputs[1]->sizes[0])
+    throw std::runtime_error(
+        "SpGEMM input matrices have incompatible inner dimensions");
+
   int rows = inputs[0]->sizes[0];
   int cols = inputs[1]->sizes[1];
 
@@ -276,22 +285,25 @@ Timing Kernel::run() {
   // ---------------------------------------------------------------------------
   // Invoke
   // ---------------------------------------------------------------------------
-  
-  _Float16 aData[16 * 8]{}, bData[8 * 8]{};
 
-  auto pack = [](const InputTensor &input, _Float16 *dst, int rows) {
+  auto pack = [](const InputTensor &input, std::vector<_Float16> &data) {
     taco::Tensor<double> matrix(taco::read(input.path, taco::Sparse));
-    for (const auto &[crd, value] : matrix) {
-      if (crd[0] >= 0 && crd[0] < rows && crd[1] >= 0 && crd[1] < 8)
-        dst[crd[0] * 8 + crd[1]] = static_cast<_Float16>(value);
-    }
+    const auto &shape = input.adletTensor->sizes;
+    if (matrix.getDimensions() != shape)
+      throw std::runtime_error("matrix dimensions changed for " + input.name);
+
+    int64_t rows = shape[0], cols = shape[1];
+    data.resize(rows * cols);
+    for (const auto &[crd, value] : matrix)
+      data[crd[0] * cols + crd[1]] = static_cast<_Float16>(value);
+
+    return StridedMemRefType<_Float16, 2>{
+        data.data(), data.data(), 0, {rows, cols}, {cols, 1}};
   };
 
-  pack(ins[0], aData, 16);
-  pack(ins[1], bData, 8);
-
-  StridedMemRefType<_Float16, 2> a{aData, aData, 0, {16, 8}, {8, 1}};
-  StridedMemRefType<_Float16, 2> b{bData, bData, 0, {8, 8}, {8, 1}};
+  std::vector<_Float16> aData, bData;
+  auto a = pack(ins[0], aData);
+  auto b = pack(ins[1], bData);
   StridedMemRefType<_Float16, 2> c{};
 
   void *args[] = {
