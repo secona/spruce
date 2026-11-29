@@ -4,6 +4,7 @@
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
 #include "spruce/Pipelines/SprucePipeline.h"
 
+#include "spruce/Utils/SparsityBitset.h"
 #include "taco/tensor.h"
 
 #include "adlet/graph.hpp"
@@ -37,30 +38,6 @@ namespace spruce {
 
 namespace {
 
-constexpr std::int64_t chunkSize = 64;
-
-mlir::DenseI64ArrayAttr chunkBitsToWords(mlir::MLIRContext *ctx,
-                                         const SparsityVector &mask,
-                                         int extent) {
-  std::vector<int64_t> out;
-
-  const size_t numChunks = (extent + chunkSize - 1) / chunkSize;
-  for (size_t c = 0; c < numChunks; c++) {
-    const size_t offset = c * chunkSize;
-    const size_t numBits = std::min<size_t>(chunkSize, extent - offset);
-
-    uint64_t bits = 0;
-    for (size_t i = 0; i < numBits; i++) {
-      if (mask.test(offset + i))
-        bits |= uint64_t{1} << i;
-    }
-
-    out.push_back(bits);
-  }
-
-  return mlir::DenseI64ArrayAttr::get(ctx, out);
-}
-
 mlir::RankedTensorType encodedType(mlir::Type type,
                                    const adlet::Tensor &tensor) {
   auto ranked = mlir::dyn_cast<mlir::RankedTensorType>(type);
@@ -69,8 +46,9 @@ mlir::RankedTensorType encodedType(mlir::Type type,
   auto *ctx = type.getContext();
   llvm::SmallVector<mlir::spruce::DimMaskAttr> dims;
   for (auto [extent, mask] : llvm::zip_equal(shape, tensor.sparsities)) {
-    dims.push_back(mlir::spruce::DimMaskAttr::get(
-        ctx, extent, chunkBitsToWords(ctx, mask, extent)));
+    auto arrayAttr =
+        mlir::DenseI64ArrayAttr::get(ctx, chunkBitsToWordsArray(mask, extent));
+    dims.push_back(mlir::spruce::DimMaskAttr::get(ctx, extent, arrayAttr));
   }
 
   return mlir::RankedTensorType::Builder(ranked).setShape(shape).setEncoding(

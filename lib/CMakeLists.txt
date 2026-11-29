@@ -5,6 +5,7 @@ add_subdirectory(Pipelines)
 add_library(Spruce
   Spruce.cpp
   Analyses/SparsityAnalysis.cpp
+  Utils/SparsityBitset.cpp
 )
 find_library(SPRUCE_CUDA_RUNTIME_LIBRARY NAMES mlir_cuda_runtime
   HINTS ${LLVM_LIBRARY_DIRS} DOC "MLIR CUDA runtime for JIT-compiled kernels")
@@ -15,8 +16,10 @@ endif()
 target_compile_definitions(Spruce PRIVATE
   SPRUCE_CUDA_RUNTIME_LIBRARY="${SPRUCE_CUDA_RUNTIME_LIBRARY}")
 target_include_directories(Spruce PUBLIC "${PROJECT_SOURCE_DIR}/include")
-target_link_libraries(Spruce PRIVATE
+target_link_libraries(Spruce
+  PUBLIC
   adlet
+  PRIVATE
   SprucePipeline
   MLIRExecutionEngine
   MLIRParser
