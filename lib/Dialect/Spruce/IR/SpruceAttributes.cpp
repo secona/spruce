@@ -1,5 +1,6 @@
 #include "spruce/Dialect/Spruce/IR/SpruceAttributes.h"
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
+#include "spruce/Utils/SparsityBitset.h"
 
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/DialectImplementation.h"
@@ -7,6 +8,10 @@
 
 #define GET_ATTRDEF_CLASSES
 #include "spruce/Dialect/Spruce/IR/SpruceAttributes.cpp.inc"
+
+llvm::Bitset<2048> mlir::spruce::DimMaskAttr::getBitsetMap() {
+  return ::spruce::unpackWordsToBitset(getWords().asArrayRef());
+}
 
 void mlir::spruce::SpruceDialect::registerAttributes() {
   addAttributes<

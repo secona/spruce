@@ -10,4 +10,11 @@ add_mlir_dialect_library(SpruceDialect
   MLIRBufferizationDialect
   MLIRIR
   MLIRSideEffectInterfaces
+
+  PRIVATE
+  SpruceUtils
 )
+
+if(TARGET obj.SpruceDialect)
+  target_link_libraries(obj.SpruceDialect PRIVATE SpruceUtils)
+endif()

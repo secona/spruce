@@ -1,6 +1,7 @@
 #include "spruce/Utils/SparsityBitset.h"
 
 #include <algorithm>
+#include <array>
 
 namespace spruce {
 
@@ -23,6 +24,12 @@ std::vector<int64_t> chunkBitsToWordsArray(const ::SparsityVector &mask,
   }
 
   return out;
+}
+
+llvm::Bitset<2048> unpackWordsToBitset(llvm::ArrayRef<int64_t> words) {
+  std::array<uint64_t, llvm::Bitset<2048>::getNumWords64()> storage{};
+  std::copy(words.begin(), words.end(), storage.begin());
+  return llvm::Bitset<2048>(storage);
 }
 
 } // namespace spruce
