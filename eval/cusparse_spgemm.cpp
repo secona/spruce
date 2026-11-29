@@ -5,6 +5,9 @@
 #include <cusparse.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <taco/format.h>
+#include <taco/tensor.h>
+#include <vector>
 
 #define CHECK_CUDA(func)                                                       \
   {                                                                            \
@@ -24,183 +27,174 @@
     }                                                                          \
   }
 
-#define A_NUM_ROWS 4 // C compatibility
-#define C_NUM_NNZ 12 // C compatibility
-
 int main(void) {
-// Host problem definition
-  const int A_num_rows = 4;
-  const int A_num_cols = 4;
-  const int A_nnz = 9;
-  const int B_num_rows = 4;
-  const int B_num_cols = 4;
-  const int B_nnz = 8;
-  int hA_csrOffsets[] = {0, 3, 4, 7, 9};
-  int hA_columns[] = {0, 2, 3, 1, 0, 2, 3, 1, 3};
-  float hA_values[] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f};
-  int hB_csrOffsets[] = {0, 2, 4, 7, 8};
-  int hB_columns[] = {0, 3, 1, 3, 0, 1, 2, 1};
-  float hB_values[] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f};
-  int hC_csrOffsets[] = {0, 4, 6, 10, 12};
-  int hC_columns[] = {0, 1, 2, 3, 1, 3, 0, 1, 2, 3, 1, 3};
-  float hC_values[] = {11.0f, 36.0f, 14.0f, 2.0f,  12.0f, 16.0f,
-                       35.0f, 92.0f, 42.0f, 10.0f, 96.0f, 32.0f};
-  const int C_nnz = 12;
+  taco::Tensor<double> hA(taco::read("./data/G11-real.mtx", taco::CSR));
+  taco::Tensor<double> hB(taco::read("./data/G11-real.mtx", taco::CSR));
+
+  int *hA_offs;
+  int *hA_cols;
+  double *hA_vals;
+  taco::getCSRArrays(hA, &hA_offs, &hA_cols, &hA_vals);
+
+  int *hB_offs;
+  int *hB_cols;
+  double *hB_vals;
+  taco::getCSRArrays(hB, &hB_offs, &hB_cols, &hB_vals);
+
+  const int A_nrow = hA.getDimension(0);
+  const int A_ncol = hA.getDimension(1);
+  const int A_nnz = hA_offs[A_nrow];
+  const std::vector<float> aValues(hA_vals, hA_vals + A_nnz);
+
+  const int B_nrow = hB.getDimension(0);
+  const int B_ncol = hB.getDimension(1);
+  const int B_nnz = hB_offs[B_nrow];
+  const std::vector<float> bValues(hB_vals, hB_vals + B_nnz);
+
+  // C = alpha x (A x B) + beta x C
   float alpha = 1.0f;
   float beta = 0.0f;
+
   cusparseOperation_t opA = CUSPARSE_OPERATION_NON_TRANSPOSE;
   cusparseOperation_t opB = CUSPARSE_OPERATION_NON_TRANSPOSE;
   cudaDataType computeType = CUDA_R_32F;
-  //--------------------------------------------------------------------------
-  // Device memory management: Allocate and copy A, B
-  int *dA_csrOffsets, *dA_columns, *dB_csrOffsets, *dB_columns, *dC_csrOffsets,
-      *dC_columns;
-  float *dA_values, *dB_values, *dC_values;
-  // allocate A
-  CHECK_CUDA(
-      cudaMalloc((void **)&dA_csrOffsets, (A_num_rows + 1) * sizeof(int)))
-  CHECK_CUDA(cudaMalloc((void **)&dA_columns, A_nnz * sizeof(int)))
-  CHECK_CUDA(cudaMalloc((void **)&dA_values, A_nnz * sizeof(float)))
-  // allocate B
-  CHECK_CUDA(
-      cudaMalloc((void **)&dB_csrOffsets, (B_num_rows + 1) * sizeof(int)))
-  CHECK_CUDA(cudaMalloc((void **)&dB_columns, B_nnz * sizeof(int)))
-  CHECK_CUDA(cudaMalloc((void **)&dB_values, B_nnz * sizeof(float)))
-  // allocate C offsets
-  CHECK_CUDA(
-      cudaMalloc((void **)&dC_csrOffsets, (A_num_rows + 1) * sizeof(int)))
 
-  // copy A
-  CHECK_CUDA(cudaMemcpy(dA_csrOffsets, hA_csrOffsets,
-                        (A_num_rows + 1) * sizeof(int), cudaMemcpyHostToDevice))
-  CHECK_CUDA(cudaMemcpy(dA_columns, hA_columns, A_nnz * sizeof(int),
+  // ---------------------------------------------------------------------------
+  // Device Memory Management
+  // ---------------------------------------------------------------------------
+
+  int *dA_offs, *dA_cols;
+  int *dB_offs, *dB_cols;
+  int *dC_offs, *dC_cols;
+  float *dA_vals, *dB_vals, *dC_vals;
+
+  // -- Allocate A
+  CHECK_CUDA(cudaMalloc((void **)&dA_offs, (A_nrow + 1) * sizeof(int)))
+  CHECK_CUDA(cudaMalloc((void **)&dA_cols, A_nnz * sizeof(int)))
+  CHECK_CUDA(cudaMalloc((void **)&dA_vals, A_nnz * sizeof(float)))
+
+  // -- Allocate B
+  CHECK_CUDA(cudaMalloc((void **)&dB_offs, (B_nrow + 1) * sizeof(int)))
+  CHECK_CUDA(cudaMalloc((void **)&dB_cols, B_nnz * sizeof(int)))
+  CHECK_CUDA(cudaMalloc((void **)&dB_vals, B_nnz * sizeof(float)))
+
+  // -- Allocate C offsets
+  CHECK_CUDA(cudaMalloc((void **)&dC_offs, (A_nrow + 1) * sizeof(int)))
+
+  // -- Copy A
+  CHECK_CUDA(cudaMemcpy(dA_offs, hA_offs, (A_nrow + 1) * sizeof(int),
                         cudaMemcpyHostToDevice))
-  CHECK_CUDA(cudaMemcpy(dA_values, hA_values, A_nnz * sizeof(float),
+  CHECK_CUDA(
+      cudaMemcpy(dA_cols, hA_cols, A_nnz * sizeof(int), cudaMemcpyHostToDevice))
+  CHECK_CUDA(cudaMemcpy(dA_vals, aValues.data(), A_nnz * sizeof(float),
                         cudaMemcpyHostToDevice))
-  // copy B
-  CHECK_CUDA(cudaMemcpy(dB_csrOffsets, hB_csrOffsets,
-                        (B_num_rows + 1) * sizeof(int), cudaMemcpyHostToDevice))
-  CHECK_CUDA(cudaMemcpy(dB_columns, hB_columns, B_nnz * sizeof(int),
+
+  // -- Copy B
+  CHECK_CUDA(cudaMemcpy(dB_offs, hB_offs, (B_nrow + 1) * sizeof(int),
                         cudaMemcpyHostToDevice))
-  CHECK_CUDA(cudaMemcpy(dB_values, hB_values, B_nnz * sizeof(float),
+  CHECK_CUDA(
+      cudaMemcpy(dB_cols, hB_cols, B_nnz * sizeof(int), cudaMemcpyHostToDevice))
+  CHECK_CUDA(cudaMemcpy(dB_vals, bValues.data(), B_nnz * sizeof(float),
                         cudaMemcpyHostToDevice))
-  //--------------------------------------------------------------------------
-  // CUSPARSE APIs
+
+  // ---------------------------------------------------------------------------
+  // cuSPARSE Descriptors
+  // ---------------------------------------------------------------------------
+
   cusparseHandle_t handle = NULL;
   cusparseSpMatDescr_t matA, matB, matC;
+
+  // -- Create Handle
+  CHECK_CUSPARSE(cusparseCreate(&handle))
+
+  // -- Create sparse matrices
+  CHECK_CUSPARSE(cusparseCreateCsr(&matA, A_nrow, A_ncol, A_nnz, dA_offs,
+                                   dA_cols, dA_vals, CUSPARSE_INDEX_32I,
+                                   CUSPARSE_INDEX_32I, CUSPARSE_INDEX_BASE_ZERO,
+                                   CUDA_R_32F))
+  CHECK_CUSPARSE(cusparseCreateCsr(&matB, B_nrow, B_ncol, B_nnz, dB_offs,
+                                   dB_cols, dB_vals, CUSPARSE_INDEX_32I,
+                                   CUSPARSE_INDEX_32I, CUSPARSE_INDEX_BASE_ZERO,
+                                   CUDA_R_32F))
+  CHECK_CUSPARSE(cusparseCreateCsr(&matC, A_nrow, B_ncol, 0, dC_offs, NULL,
+                                   NULL, CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
+                                   CUSPARSE_INDEX_BASE_ZERO, CUDA_R_32F))
+
+  // ---------------------------------------------------------------------------
+  // SpGEMM Computation
+  // ---------------------------------------------------------------------------
+
   void *dBuffer1 = NULL, *dBuffer2 = NULL;
   size_t bufferSize1 = 0, bufferSize2 = 0;
-  CHECK_CUSPARSE(cusparseCreate(&handle))
-  // Create sparse matrix A in CSR format
-  CHECK_CUSPARSE(cusparseCreateCsr(&matA, A_num_rows, A_num_cols, A_nnz,
-                                   dA_csrOffsets, dA_columns, dA_values,
-                                   CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
-                                   CUSPARSE_INDEX_BASE_ZERO, CUDA_R_32F))
-  CHECK_CUSPARSE(cusparseCreateCsr(&matB, B_num_rows, B_num_cols, B_nnz,
-                                   dB_csrOffsets, dB_columns, dB_values,
-                                   CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
-                                   CUSPARSE_INDEX_BASE_ZERO, CUDA_R_32F))
-  CHECK_CUSPARSE(cusparseCreateCsr(&matC, A_num_rows, B_num_cols, 0,
-                                   dC_csrOffsets, NULL, NULL,
-                                   CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
-                                   CUSPARSE_INDEX_BASE_ZERO, CUDA_R_32F))
-  //--------------------------------------------------------------------------
-  // SpGEMM Computation
+
+  // -- Create Descriptor
   cusparseSpGEMMDescr_t spgemmDesc;
   CHECK_CUSPARSE(cusparseSpGEMM_createDescr(&spgemmDesc))
 
-  // ask bufferSize1 bytes for external memory
+  // -- Ask bufferSize1 bytes for external memory
   CHECK_CUSPARSE(cusparseSpGEMM_workEstimation(
       handle, opA, opB, &alpha, matA, matB, &beta, matC, computeType,
       CUSPARSE_SPGEMM_DEFAULT, spgemmDesc, &bufferSize1, NULL))
   CHECK_CUDA(cudaMalloc((void **)&dBuffer1, bufferSize1))
-  // inspect the matrices A and B to understand the memory requirement for
+
+  // -- Inspect the matrices A and B to understand the memory requirement for
   // the next step
   CHECK_CUSPARSE(cusparseSpGEMM_workEstimation(
       handle, opA, opB, &alpha, matA, matB, &beta, matC, computeType,
       CUSPARSE_SPGEMM_DEFAULT, spgemmDesc, &bufferSize1, dBuffer1))
 
-  // ask bufferSize2 bytes for external memory
+  // -- Ask bufferSize2 bytes for external memory
   CHECK_CUSPARSE(cusparseSpGEMM_compute(
       handle, opA, opB, &alpha, matA, matB, &beta, matC, computeType,
       CUSPARSE_SPGEMM_DEFAULT, spgemmDesc, &bufferSize2, NULL))
   CHECK_CUDA(cudaMalloc((void **)&dBuffer2, bufferSize2))
 
-  // compute the intermediate product of A * B
+  // -- Compute the intermediate product of A * B
   CHECK_CUSPARSE(cusparseSpGEMM_compute(
       handle, opA, opB, &alpha, matA, matB, &beta, matC, computeType,
       CUSPARSE_SPGEMM_DEFAULT, spgemmDesc, &bufferSize2, dBuffer2))
-  // get matrix C non-zero entries C_nnz1
-  int64_t C_num_rows1, C_num_cols1, C_nnz1;
-  CHECK_CUSPARSE(
-      cusparseSpMatGetSize(matC, &C_num_rows1, &C_num_cols1, &C_nnz1))
-  // allocate matrix C
-  CHECK_CUDA(cudaMalloc((void **)&dC_columns, C_nnz1 * sizeof(int)))
-  CHECK_CUDA(cudaMalloc((void **)&dC_values, C_nnz1 * sizeof(float)))
 
-  // NOTE: if 'beta' != 0, the values of C must be update after the allocation
-  //       of dC_values, and before the call of cusparseSpGEMM_copy
+  // -- Get matrix C non-zero entries C_nnz
+  int64_t C_nrow, C_ncol, C_nnz;
+  CHECK_CUSPARSE(cusparseSpMatGetSize(matC, &C_nrow, &C_ncol, &C_nnz))
 
-  // update matC with the new pointers
-  CHECK_CUSPARSE(
-      cusparseCsrSetPointers(matC, dC_csrOffsets, dC_columns, dC_values))
+  // -- Allocate Matrix C
+  CHECK_CUDA(cudaMalloc((void **)&dC_cols, C_nnz * sizeof(int)))
+  CHECK_CUDA(cudaMalloc((void **)&dC_vals, C_nnz * sizeof(float)))
 
-  // if beta != 0, cusparseSpGEMM_copy reuses/updates the values of dC_values
+  // -- Update matC with the new pointers
+  CHECK_CUSPARSE(cusparseCsrSetPointers(matC, dC_offs, dC_cols, dC_vals))
 
-  // copy the final products to the matrix C
+  // -- Copy the final products to the matrix C
   CHECK_CUSPARSE(cusparseSpGEMM_copy(handle, opA, opB, &alpha, matA, matB,
                                      &beta, matC, computeType,
                                      CUSPARSE_SPGEMM_DEFAULT, spgemmDesc))
 
-  // destroy matrix/vector descriptors
+  // -- Destroy matrix/vector descriptors
   CHECK_CUSPARSE(cusparseSpGEMM_destroyDescr(spgemmDesc))
   CHECK_CUSPARSE(cusparseDestroySpMat(matA))
   CHECK_CUSPARSE(cusparseDestroySpMat(matB))
   CHECK_CUSPARSE(cusparseDestroySpMat(matC))
   CHECK_CUSPARSE(cusparseDestroy(handle))
-  //--------------------------------------------------------------------------
-  // device result check
-  int hC_csrOffsets_tmp[A_NUM_ROWS + 1];
-  int hC_columns_tmp[C_NUM_NNZ];
-  float hC_values_tmp[C_NUM_NNZ];
-  CHECK_CUDA(cudaMemcpy(hC_csrOffsets_tmp, dC_csrOffsets,
-                        (A_num_rows + 1) * sizeof(int), cudaMemcpyDeviceToHost))
-  CHECK_CUDA(cudaMemcpy(hC_columns_tmp, dC_columns, C_nnz * sizeof(int),
-                        cudaMemcpyDeviceToHost))
-  CHECK_CUDA(cudaMemcpy(hC_values_tmp, dC_values, C_nnz * sizeof(float),
-                        cudaMemcpyDeviceToHost))
-  int correct = 1;
-  for (int i = 0; i < A_num_rows + 1; i++) {
-    if (hC_csrOffsets_tmp[i] != hC_csrOffsets[i]) {
-      correct = 0;
-      break;
-    }
-  }
-  for (int i = 0; i < C_nnz; i++) {
-    if (hC_columns_tmp[i] != hC_columns[i] ||
-        hC_values_tmp[i] != hC_values[i]) { // direct floating point
-      correct = 0;                          // comparison is not reliable
-      break;
-    }
-  }
-  if (correct)
-    printf("spgemm_example test PASSED\n");
-  else {
-    printf("spgemm_example test FAILED: wrong result\n");
-    return EXIT_FAILURE;
-  }
-  //--------------------------------------------------------------------------
-  // device memory deallocation
+
+  // ---------------------------------------------------------------------------
+  // Device Deallocations
+  // ---------------------------------------------------------------------------
+
   CHECK_CUDA(cudaFree(dBuffer1))
   CHECK_CUDA(cudaFree(dBuffer2))
-  CHECK_CUDA(cudaFree(dA_csrOffsets))
-  CHECK_CUDA(cudaFree(dA_columns))
-  CHECK_CUDA(cudaFree(dA_values))
-  CHECK_CUDA(cudaFree(dB_csrOffsets))
-  CHECK_CUDA(cudaFree(dB_columns))
-  CHECK_CUDA(cudaFree(dB_values))
-  CHECK_CUDA(cudaFree(dC_csrOffsets))
-  CHECK_CUDA(cudaFree(dC_columns))
-  CHECK_CUDA(cudaFree(dC_values))
+
+  CHECK_CUDA(cudaFree(dA_offs))
+  CHECK_CUDA(cudaFree(dA_cols))
+  CHECK_CUDA(cudaFree(dA_vals))
+
+  CHECK_CUDA(cudaFree(dB_offs))
+  CHECK_CUDA(cudaFree(dB_cols))
+  CHECK_CUDA(cudaFree(dB_vals))
+
+  CHECK_CUDA(cudaFree(dC_offs))
+  CHECK_CUDA(cudaFree(dC_cols))
+  CHECK_CUDA(cudaFree(dC_vals))
+
   return EXIT_SUCCESS;
 }

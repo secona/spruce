@@ -8,7 +8,7 @@ if(TARGET CUDA::cudart AND TARGET CUDA::cusparse)
   add_executable(cusparse-spgemm cusparse_spgemm.cpp)
   set_target_properties(cusparse-spgemm PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${LLVM_RUNTIME_OUTPUT_INTDIR}")
-  target_link_libraries(cusparse-spgemm PRIVATE CUDA::cudart CUDA::cusparse)
+  target_link_libraries(cusparse-spgemm PRIVATE CUDA::cudart CUDA::cusparse taco)
 
   # In split toolkits, nvcc can report its own include directory instead.
   if(IS_DIRECTORY "${CUDAToolkit_TARGET_DIR}/include")
