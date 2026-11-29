@@ -1,11 +1,18 @@
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
 #include "spruce/Dialect/Spruce/IR/SpruceAttributes.h"
+#include "spruce/Utils/SparsityBitset.h"
 
+#include "mlir/IR/Builders.h"
+#include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/ImplicitLocOpBuilder.h"
 #include "mlir/IR/OpImplementation.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/TypeSwitch.h"
 
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.cpp.inc"
+
+#define GET_ATTRDEF_CLASSES
+#include "spruce/Dialect/Spruce/IR/SpruceAttributes.cpp.inc"
 
 namespace mlir::spruce {
 
@@ -55,7 +62,10 @@ namespace spruce {
 // -----------------------------------------------------------------------------
 
 void SpruceDialect::initialize() {
-  registerAttributes();
+  addAttributes<
+#define GET_ATTRDEF_LIST
+#include "spruce/Dialect/Spruce/IR/SpruceAttributes.cpp.inc"
+      >();
 
   addOperations<
 #define GET_OP_LIST
@@ -147,6 +157,14 @@ LogicalResult MmaOp::verify() {
                        "(dimension N)");
 
   return success();
+}
+
+// -----------------------------------------------------------------------------
+// DimMaskAttr
+// -----------------------------------------------------------------------------
+
+llvm::Bitset<2048> DimMaskAttr::getBitsetMap() {
+  return ::spruce::unpackWordsToBitset(getWords().asArrayRef());
 }
 
 } // namespace spruce

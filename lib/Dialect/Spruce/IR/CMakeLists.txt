@@ -1,6 +1,5 @@
 add_mlir_dialect_library(SpruceDialect
   Bufferization.cpp
-  SpruceAttributes.cpp
   SpruceDialect.cpp
 
   DEPENDS

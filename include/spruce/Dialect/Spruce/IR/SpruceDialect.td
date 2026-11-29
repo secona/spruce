@@ -10,7 +10,6 @@ def Spruce_Dialect : Dialect {
   let useDefaultAttributePrinterParser = 1;
 
   let extraClassDeclaration = [{
-    void registerAttributes();
     void registerBufferizationInterfaces();
   }];
 }
