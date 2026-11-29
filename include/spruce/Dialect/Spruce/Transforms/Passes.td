@@ -8,12 +8,4 @@ def SpruceTileMma : Pass<"spruce-tile-mma", "::mlir::func::FuncOp"> {
   let dependentDialects = ["::mlir::arith::ArithDialect", "::mlir::tensor::TensorDialect"];
 }
 
-def SpruceAnnotateSparsity : Pass<"spruce-annotate-sparsity", "::mlir::func::FuncOp"> {
-  let summary = "spruce-annotate-sparsity";
-
-  let options = [
-    ListOption<"sparsity", "sparsity", "std::string", "">
-  ];
-}
-
 #endif
