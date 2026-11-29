@@ -28,15 +28,6 @@ struct InputTensor {
   void read();
 };
 
-struct InputMLIR {
-  std::string path;
-  std::string src;
-
-  InputMLIR(std::string path) : path(path) {}
-
-  void read();
-};
-
 class Timing {
   using Clock = std::chrono::steady_clock;
 
