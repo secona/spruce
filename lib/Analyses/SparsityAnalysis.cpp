@@ -1,80 +1,118 @@
 #include "spruce/Analyses/SparsityAnalysis.h"
 
-#include <bitset>
-#include <cstddef>
-#include <iostream>
-#include <memory>
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
+
+#include <stdexcept>
+#include <string>
+#include <utility>
 
 namespace spruce {
 
+Tensor::Tensor(std::vector<llvm::BitVector> masks) : masks(std::move(masks)) {}
+
+Tensor Tensor::dense(llvm::ArrayRef<int> shape) {
+  std::vector<llvm::BitVector> masks;
+  masks.reserve(shape.size());
+  for (int extent : shape) {
+    if (extent < 0)
+      throw std::invalid_argument("tensor extents must be nonnegative");
+    masks.emplace_back(extent, true);
+  }
+  return Tensor(std::move(masks));
+}
+
 namespace {
 
-std::bitset<256> chunk(std::bitset<2048> original, int n) {
-  std::bitset<256> result;
+void checkSameShape(llvm::ArrayRef<llvm::BitVector> lhs,
+                    llvm::ArrayRef<llvm::BitVector> rhs) {
+  if (!llvm::equal(lhs, rhs, [](const auto &a, const auto &b) {
+        return a.size() == b.size();
+      }))
+    throw std::invalid_argument("tensor shapes must match");
+}
 
-  for (int i = 0; i < (n + 7) / 8; ++i) {
-    const std::size_t offset = i * 8;
-    bool set = false;
-    for (std::size_t j = 0; j < 8; ++j) {
-      if (original[offset + j]) {
-        set = true;
-        break;
-      }
-    }
-    result.set(i, set);
+Tensor refineOutput(std::vector<llvm::BitVector> masks,
+                    const Tensor *initialOutput) {
+  if (initialOutput) {
+    checkSameShape(masks, initialOutput->getMasks());
+    for (auto [mask, initial] :
+         llvm::zip_equal(masks, initialOutput->getMasks()))
+      mask &= initial;
   }
-
-  return result;
+  return Tensor(std::move(masks));
 }
 
 } // namespace
 
-void runSparsityAnalysis(std::vector<adlet::TensorPtr> ins,
-                         const std::string &einsum) {
-  // int rows = 2;
-  // int cols = 2;
+Tensor propagateEinsum(llvm::StringRef expression,
+                       llvm::ArrayRef<TensorRef> inputs,
+                       const Tensor *initialOutput) {
+  size_t arrow = expression.find("->");
+  if (arrow == llvm::StringRef::npos)
+    throw std::invalid_argument("einsum requires an explicit '->'");
 
-  // std::vector<adlet::TensorPtr> ins;
+  llvm::SmallVector<llvm::StringRef> inputLabels;
+  expression.take_front(arrow).split(inputLabels, ',');
+  llvm::StringRef outputLabels = expression.drop_front(arrow + 2).trim();
+  if (inputLabels.size() != inputs.size())
+    throw std::invalid_argument("einsum operand count differs from expression");
 
-  int rows = ins[0]->sizes[0];
-  int cols = ins[1]->sizes[1];
+  llvm::DenseMap<char, unsigned> extents;
+  for (auto [labels, input] : llvm::zip_equal(inputLabels, inputs)) {
+    labels = labels.trim();
+    auto axes = input.get().getMasks();
+    if (labels.size() != axes.size())
+      throw std::invalid_argument(
+          "einsum subscript count differs from tensor rank");
+    for (auto [label, axis] : llvm::zip_equal(labels, axes)) {
+      if (!llvm::isAlpha(label))
+        throw std::invalid_argument("einsum subscripts must be letters");
+      auto [it, inserted] = extents.try_emplace(label, axis.size());
+      if (!inserted && it->second != axis.size())
+        throw std::invalid_argument(
+            std::string("inconsistent extents for einsum label '") + label +
+            "'");
+    }
+  }
 
-  auto out =
-      std::make_shared<adlet::Tensor>(std::vector<int>{rows, cols}, "out");
+  std::vector<llvm::BitVector> masks;
+  masks.reserve(outputLabels.size());
+  for (char label : outputLabels) {
+    auto it = extents.find(label);
+    if (it == extents.end())
+      throw std::invalid_argument(std::string("unbound einsum output label '") +
+                                  label + "'");
+    auto &mask = masks.emplace_back(it->second, true);
+    for (auto [labels, input] : llvm::zip_equal(inputLabels, inputs)) {
+      // Adlet takes the first occurrence of a free label in each operand.
+      size_t axis = labels.find(label);
+      if (axis != llvm::StringRef::npos)
+        mask &= input.get().getMasks()[axis];
+    }
+  }
+  return refineOutput(std::move(masks), initialOutput);
+}
 
-  auto op = std::make_shared<adlet::Einsum>(ins, out, einsum);
+Tensor propagateAdd(llvm::ArrayRef<TensorRef> inputs,
+                    const Tensor *initialOutput) {
+  if (inputs.empty() && !initialOutput)
+    throw std::invalid_argument("an empty sum needs an initial output shape");
 
-  auto graph = adlet::Graph::build_graph(ins, out, {op});
-  graph.run_propagation();
+  const Tensor &model = initialOutput ? *initialOutput : inputs.front().get();
+  std::vector<llvm::BitVector> masks;
+  masks.reserve(model.getMasks().size());
+  for (const auto &axis : model.getMasks())
+    masks.emplace_back(axis.size());
 
-  std::cout << "-- out\n";
-  for (int i = 0; i < rows; ++i)
-    std::cout << out->sparsities[0][i];
-  std::cout << '\n';
-  for (int i = 0; i < cols; ++i)
-    std::cout << out->sparsities[1][i];
-  std::cout << '\n';
-
-  std::cout << "-- ins[0]\n";
-  for (int i = 0; i < rows; ++i)
-    std::cout << ins[0]->sparsities[0][i];
-  std::cout << '\n';
-  for (int i = 0; i < cols; ++i)
-    std::cout << ins[0]->sparsities[1][i];
-  std::cout << '\n';
-
-  std::vector<std::bitset<256>> chunked{
-    chunk(out->sparsities[0], rows),
-    chunk(out->sparsities[1], cols),
-  };
-
-  std::cout << "-- chunked\n";
-  for (int i = 0; i < (rows + 7) / 8; ++i)
-    std::cout << chunked[0][i];
-  std::cout << '\n';
-  for (int i = 0; i < (cols + 7) / 8; ++i)
-    std::cout << chunked[1][i];
-  std::cout << '\n';
+  for (const Tensor &input : inputs) {
+    checkSameShape(masks, input.getMasks());
+    for (auto [mask, axis] : llvm::zip_equal(masks, input.getMasks()))
+      mask |= axis;
+  }
+  return refineOutput(std::move(masks), initialOutput);
 }
 
 } // namespace spruce
