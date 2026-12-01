@@ -6,6 +6,13 @@
 ]>
 
 // CHECK-LABEL: func.func @spgemm(
+// CHECK: scf.for
+// CHECK: spruce.kernel
+// CHECK: spruce.mma
+// CHECK: scf.for
+// CHECK: spruce.kernel
+// CHECK: spruce.mma
+// CHECK: return
 
 func.func @spgemm(
   %A: tensor<16x16xf16>,
