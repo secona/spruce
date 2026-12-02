@@ -56,6 +56,7 @@ struct CurrentContext {
 
 struct Kernel::CompiledKernel {
   std::unique_ptr<Codegen> codegen;
+  std::unique_ptr<CodegenDevice> codegenDevice;
   Codegen::LaunchFn launch = nullptr;
   CUdevice device{};
   CUcontext context = nullptr;
@@ -124,10 +125,11 @@ Timing Kernel::compile() {
   auto next = std::make_unique<CompiledKernel>();
   auto jit = exitOnError(llvm::orc::LLJITBuilder().create());
   next->codegen = std::make_unique<Codegen>(std::move(jit));
+  next->codegenDevice = std::make_unique<CodegenDevice>();
   next->launch = next->codegen->codegenHost();
   t.tick("codegen-host");
 
-  std::string ptx = next->codegen->codegenDevice();
+  std::string ptx = next->codegenDevice->emitPTX();
   t.tick("codegen-device");
 
   CHECK_CUDA(cuInit(0));

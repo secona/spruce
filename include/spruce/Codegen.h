@@ -1,6 +1,7 @@
 #pragma once
 
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
+#include "llvm/IR/IRBuilder.h"
 
 #include <cstdint>
 #include <memory>
@@ -20,7 +21,21 @@ public:
   Codegen(std::unique_ptr<llvm::orc::LLJIT> jit) : jit(std::move(jit)) {}
 
   LaunchFn codegenHost();
-  std::string codegenDevice();
+};
+
+class CodegenDevice {
+  std::unique_ptr<llvm::LLVMContext> ctx;
+  std::unique_ptr<llvm::Module> module;
+  std::unique_ptr<llvm::IRBuilder<>> b;
+
+public:
+  CodegenDevice() {
+    ctx = std::make_unique<llvm::LLVMContext>();
+    module = std::make_unique<llvm::Module>("spruce_host", *ctx);
+    b = std::make_unique<llvm::IRBuilder<>>(*ctx);
+  }
+
+  std::string emitPTX();
 };
 
 } // namespace spruce

@@ -115,7 +115,7 @@ Codegen::LaunchFn Codegen::codegenHost() {
   return addFn;
 }
 
-std::string Codegen::codegenDevice() {
+std::string CodegenDevice::emitPTX() {
   llvm::Triple triple("nvptx64-nvidia-cuda");
   std::string error;
 
@@ -130,17 +130,13 @@ std::string Codegen::codegenDevice() {
   if (!machine)
     throw std::runtime_error("cannot create target machine");
 
-  auto ctx = std::make_unique<llvm::LLVMContext>();
-  auto module = std::make_unique<llvm::Module>("spruce_device", *ctx);
-  llvm::IRBuilder<> b(*ctx);
-
   module->setTargetTriple(triple);
   module->setDataLayout(machine->createDataLayout());
 
-  auto *i32T = b.getInt32Ty();
-  auto *ptrT = b.getPtrTy(1);
+  auto *i32T = b->getInt32Ty();
+  auto *ptrT = b->getPtrTy(1);
 
-  auto *fnT = llvm::FunctionType::get(b.getVoidTy(), {i32T, i32T, ptrT}, false);
+  auto *fnT = llvm::FunctionType::get(b->getVoidTy(), {i32T, i32T, ptrT}, false);
 
   auto *fn = llvm::Function::Create(fnT, llvm::Function::ExternalLinkage, "add",
                                     *module);
@@ -148,16 +144,16 @@ std::string Codegen::codegenDevice() {
   fn->setCallingConv(llvm::CallingConv::PTX_Kernel);
 
   auto *entry = llvm::BasicBlock::Create(*ctx, "entry", fn);
-  b.SetInsertPoint(entry);
+  b->SetInsertPoint(entry);
 
   auto *a = fn->getArg(0);
   auto *rhs = fn->getArg(1);
   auto *result = fn->getArg(2);
 
-  auto *sum = b.CreateAdd(a, rhs);
+  auto *sum = b->CreateAdd(a, rhs);
 
-  b.CreateStore(sum, result);
-  b.CreateRetVoid();
+  b->CreateStore(sum, result);
+  b->CreateRetVoid();
 
   if (llvm::verifyModule(*module, &llvm::errs()))
     throw std::runtime_error("invalid device LLVM IR");
