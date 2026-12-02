@@ -15,8 +15,7 @@
 
 namespace spruce {
 
-/// Initializes everything needed by Spruce to JIT-compile kernels, including
-/// CUDA initialization.
+/// Initializes LLVM for host and device code generation.
 void init();
 
 } // namespace spruce

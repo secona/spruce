@@ -134,8 +134,8 @@ CodegenDevice::CodegenDevice(CodegenDeviceOptions opt) {
   if (!target)
     throw std::runtime_error(e);
 
-  machine = target->createTargetMachine(
-    triple, opt.cc, opt.ptx, llvm::TargetOptions{}, std::nullopt);
+  machine.reset(target->createTargetMachine(
+      triple, opt.cc, opt.ptx, llvm::TargetOptions{}, std::nullopt));
   if (!machine)
     throw std::runtime_error("cannot create target machine");
 

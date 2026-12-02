@@ -3,6 +3,7 @@
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Target/TargetMachine.h"
 
 #include <cstdint>
 #include <memory>
@@ -36,7 +37,7 @@ struct CodegenDeviceOptions {
 class CodegenDevice {
   std::unique_ptr<llvm::LLVMContext> ctx;
   std::unique_ptr<llvm::Module> module;
-  llvm::TargetMachine *machine;
+  std::unique_ptr<llvm::TargetMachine> machine;
   const llvm::Target *target;
   std::unique_ptr<llvm::IRBuilder<>> b;
 

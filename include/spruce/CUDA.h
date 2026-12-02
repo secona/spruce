@@ -43,7 +43,28 @@ class CuDriver {
   }
 
 public:
-  decltype(&::cuInit) init = s<decltype(init)>("cuInit");
+  // Expand cuda.h's version and default-stream aliases before symbol lookup.
+#define SPRUCE_CUDA_ENTRY(member, api) SPRUCE_CUDA_ENTRY_IMPL(member, api)
+#define SPRUCE_CUDA_ENTRY_IMPL(member, symbol)                                 \
+  decltype(&::symbol) member = s<decltype(member)>(#symbol)
+
+  SPRUCE_CUDA_ENTRY(init, cuInit);
+  SPRUCE_CUDA_ENTRY(deviceGet, cuDeviceGet);
+  SPRUCE_CUDA_ENTRY(primaryCtxRetain, cuDevicePrimaryCtxRetain);
+  SPRUCE_CUDA_ENTRY(primaryCtxRelease, cuDevicePrimaryCtxRelease);
+  SPRUCE_CUDA_ENTRY(ctxPushCurrent, cuCtxPushCurrent);
+  SPRUCE_CUDA_ENTRY(ctxPopCurrent, cuCtxPopCurrent);
+  SPRUCE_CUDA_ENTRY(moduleLoadData, cuModuleLoadData);
+  SPRUCE_CUDA_ENTRY(moduleGetFunction, cuModuleGetFunction);
+  SPRUCE_CUDA_ENTRY(moduleUnload, cuModuleUnload);
+  SPRUCE_CUDA_ENTRY(memAlloc, cuMemAlloc);
+  SPRUCE_CUDA_ENTRY(memFree, cuMemFree);
+  SPRUCE_CUDA_ENTRY(launchKernel, cuLaunchKernel);
+  SPRUCE_CUDA_ENTRY(streamSynchronize, cuStreamSynchronize);
+  SPRUCE_CUDA_ENTRY(memcpyDtoH, cuMemcpyDtoH);
+
+#undef SPRUCE_CUDA_ENTRY_IMPL
+#undef SPRUCE_CUDA_ENTRY
 };
 
 // -----------------------------------------------------------------------------
@@ -52,14 +73,14 @@ public:
 
 struct CuDevice {
   CuDriver driver;
-  int device = 0;
+  CUdevice device{};
   CUcontext ctx = nullptr;
 
   CuDevice() = default;
   CuDevice(const CuDevice &) = delete;
   CuDevice &operator=(const CuDevice &) = delete;
 
-  ~CuDevice() = default;
+  ~CuDevice();
 
   void init();
 };
