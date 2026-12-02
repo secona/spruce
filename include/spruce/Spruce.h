@@ -1,20 +1,17 @@
 #ifndef SPRUCE_SPRUCE_H
 #define SPRUCE_SPRUCE_H
 
-#include "mlir/ExecutionEngine/CRunnerUtils.h"
-#include "mlir/IR/MLIRContext.h"
 #include "llvm/ADT/StringMap.h"
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 class Tensor; // Adlet tensor
-
-namespace mlir {
-class ExecutionEngine;
-} // namespace mlir
 
 namespace spruce {
 
@@ -23,7 +20,8 @@ struct InputTensor {
   std::string path;
   std::shared_ptr<::Tensor> adletTensor;
 
-  InputTensor(std::string name, std::string path) : name(name), path(path) {}
+  InputTensor(std::string name, std::string path)
+      : name(std::move(name)), path(std::move(path)) {}
 
   void read();
 };
@@ -59,26 +57,38 @@ public:
   };
 };
 
+// Initialize CUDA and retain device 0's primary context. Returns startup
+// timings on the first successful call to initialize CUDA.
+Timing init();
+
+struct MatrixResult {
+  _Float16 *basePtr = nullptr;
+  _Float16 *data = nullptr;
+  std::int64_t offset = 0;
+  std::int64_t sizes[2] = {};
+  std::int64_t strides[2] = {};
+};
+
 class Kernel {
+  struct CompiledKernel;
   std::string einsum;
-  std::string mlirSrc;
   std::vector<InputTensor> ins;
-
-  mlir::MLIRContext mlirContext;
-
-  std::unique_ptr<mlir::ExecutionEngine> engine;
-  std::function<void(void **)> kernelFn;
-
-  StridedMemRefType<_Float16, 2> result{};
+  std::unique_ptr<CompiledKernel> compiled;
+  std::unique_ptr<_Float16[]> resultData;
+  MatrixResult result;
 
 public:
-  Kernel(std::string einsum, std::string mlirSrc, std::vector<InputTensor> ins);
+  Kernel(std::string einsum, std::vector<InputTensor> ins);
+  // The benchmark's legacy source argument is ignored.
+  Kernel(std::string einsum, std::string legacySource,
+         std::vector<InputTensor> ins);
   ~Kernel();
 
   Timing compile();
   Timing run();
 
-  StridedMemRefType<_Float16, 2> getResult() const { return result; }
+  // The view is valid until the next successful run or destruction.
+  MatrixResult getResult() const { return result; }
 };
 
 } // namespace spruce
