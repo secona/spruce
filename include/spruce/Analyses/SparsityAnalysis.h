@@ -50,7 +50,7 @@ using TensorRef = std::reference_wrapper<const Tensor>;
 
 } // namespace spruce
 
-// Adlet's CMake target defines SIZE_MACRO. Its existing consumer in Spruce.cpp
+// Adlet's CMake target defines SIZE_MACRO. Its consumer in Kernel.cpp
 // includes the Adlet definitions separately and uses these qualified names.
 #ifdef SIZE_MACRO
 class Einsum;

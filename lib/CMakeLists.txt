@@ -14,6 +14,7 @@ add_subdirectory(Pipelines)
 add_library(Spruce
   CUDA.cpp
   Codegen.cpp
+  Kernel.cpp
   Spruce.cpp
   Timing.cpp
   Analyses/SparsityAnalysis.cpp
@@ -26,14 +27,20 @@ if(NOT SPRUCE_CUDA_RUNTIME_LIBRARY)
 endif()
 target_compile_definitions(Spruce PRIVATE
   SPRUCE_CUDA_RUNTIME_LIBRARY="${SPRUCE_CUDA_RUNTIME_LIBRARY}")
-target_include_directories(Spruce PUBLIC "${PROJECT_SOURCE_DIR}/include")
+target_include_directories(Spruce PUBLIC
+  "${PROJECT_SOURCE_DIR}/include"
+  "${PROJECT_BINARY_DIR}/include"
+  ${LLVM_INCLUDE_DIRS}
+  ${MLIR_INCLUDE_DIRS}
+)
 target_link_libraries(Spruce
   PUBLIC
   adlet
   CUDA::toolkit
-  PRIVATE
   SprucePipeline
   SpruceTransforms
+  SpruceUtils
+  PRIVATE
   MLIRExecutionEngine
   MLIRParser
   MLIRRegisterAllDialects
