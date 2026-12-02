@@ -18,6 +18,10 @@ class ExecutionEngine;
 
 namespace spruce {
 
+/// Initializes everything needed by Spruce to JIT-compile kernels, including
+/// CUDA initialization.
+void init();
+
 struct InputTensor {
   std::string name;
   std::string path;

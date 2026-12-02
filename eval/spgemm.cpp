@@ -39,6 +39,9 @@ func.func @spgemm(
 )mlir";
 
 int main() {
+  spruce::init();
+  std::cout << "initialized\n";
+
   spruce::InputTensor A("A", "./data/G11-real.mtx");
   A.read();
 

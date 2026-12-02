@@ -1,3 +1,4 @@
+#include "spruce/CUDA.h"
 #include "spruce/Spruce.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
@@ -30,6 +31,10 @@
 #include <utility>
 
 namespace spruce {
+
+void init() {
+  CuDriver driver;
+}
 
 // -----------------------------------------------------------------------------
 // InputTensor
