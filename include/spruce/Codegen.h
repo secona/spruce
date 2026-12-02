@@ -40,6 +40,8 @@ class CodegenDevice {
   const llvm::Target *target;
   std::unique_ptr<llvm::IRBuilder<>> b;
 
+  void genKernelFn();
+
 public:
   CodegenDevice(CodegenDeviceOptions opt = {});
 

@@ -6,6 +6,8 @@
 #include "llvm/IR/CallingConv.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/Intrinsics.h"
+#include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Verifier.h"
@@ -116,6 +118,10 @@ CodegenHost::LaunchFn CodegenHost::genLaunchFn() {
   return addFn;
 }
 
+// -----------------------------------------------------------------------------
+// CodegenDevice
+// -----------------------------------------------------------------------------
+
 CodegenDevice::CodegenDevice(CodegenDeviceOptions opt) {
   ctx = std::make_unique<llvm::LLVMContext>();
   module = std::make_unique<llvm::Module>("spruce_host", *ctx);
@@ -137,12 +143,12 @@ CodegenDevice::CodegenDevice(CodegenDeviceOptions opt) {
   module->setDataLayout(machine->createDataLayout());
 }
 
-std::string CodegenDevice::emitPTX() {
+void CodegenDevice::genKernelFn() {
   auto *i32T = b->getInt32Ty();
   auto *ptrT = b->getPtrTy(1);
 
-  auto *fnT = llvm::FunctionType::get(b->getVoidTy(), {i32T, i32T, ptrT}, false);
-
+  auto *fnT =
+      llvm::FunctionType::get(b->getVoidTy(), {i32T, i32T, ptrT}, false);
   auto *fn = llvm::Function::Create(fnT, llvm::Function::ExternalLinkage, "add",
                                     *module);
 
@@ -159,6 +165,10 @@ std::string CodegenDevice::emitPTX() {
 
   b->CreateStore(sum, result);
   b->CreateRetVoid();
+}
+
+std::string CodegenDevice::emitPTX() {
+  genKernelFn();
 
   if (llvm::verifyModule(*module, &llvm::errs()))
     throw std::runtime_error("invalid device LLVM IR");
