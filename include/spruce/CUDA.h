@@ -15,23 +15,6 @@
   }
 
 // -----------------------------------------------------------------------------
-// CUDA driver ABI
-// -----------------------------------------------------------------------------
-
-struct CUctx_st;
-struct CUmod_st;
-struct CUfunc_st;
-struct CUstream_st;
-
-using CuContext = CUctx_st *;
-using CuModule = CUmod_st *;
-using CuFunction = CUfunc_st *;
-using CuStream = CUstream_st *;
-
-using DevicePtr = unsigned long long;
-static_assert(sizeof(DevicePtr) == 8 && sizeof(_Float16) == 2);
-
-// -----------------------------------------------------------------------------
 // CuDriver
 // -----------------------------------------------------------------------------
 
@@ -68,7 +51,7 @@ public:
 struct CuDevice {
   CuDriver driver;
   int device = 0;
-  CuContext ctx = nullptr;
+  CUcontext ctx = nullptr;
 
   CuDevice() = default;
   CuDevice(const CuDevice &) = delete;
