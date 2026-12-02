@@ -14,7 +14,8 @@ class Codegen {
   std::unique_ptr<llvm::orc::LLJIT> jit;
 
 public:
-  using LaunchFn = int (*)(void *, void *, int, int, std::uint64_t);
+  using LaunchFn = int (*)(void *, void *, std::uint32_t, std::uint32_t,
+                           std::uint64_t);
 
   Codegen(std::unique_ptr<llvm::orc::LLJIT> jit) : jit(std::move(jit)) {}
 
