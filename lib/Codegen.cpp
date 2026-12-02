@@ -32,7 +32,7 @@ void initializeCodegen() {
   (void)initialized;
 }
 
-Codegen::LaunchFn Codegen::codegenHost() {
+CodegenHost::LaunchFn CodegenHost::genLaunchFn() {
   llvm::ExitOnError exitOnError;
 
   auto ctx = std::make_unique<llvm::LLVMContext>();
