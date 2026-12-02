@@ -13,6 +13,7 @@ add_subdirectory(Pipelines)
 
 add_library(Spruce
   Spruce.cpp
+  Timing.cpp
   Analyses/SparsityAnalysis.cpp
 )
 find_library(SPRUCE_CUDA_RUNTIME_LIBRARY NAMES mlir_cuda_runtime
