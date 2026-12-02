@@ -1,5 +1,6 @@
 #include "spruce/Kernel.h"
 #include "spruce/Codegen.h"
+#include "spruce/CUDA.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
 #include "spruce/Dialect/Spruce/Transforms/Passes.h"
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <cuda.h>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -51,6 +53,42 @@ void InputTensor::read() {
 // -----------------------------------------------------------------------------
 // Kernel
 // -----------------------------------------------------------------------------
+
+namespace {
+struct CurrentContext {
+  explicit CurrentContext(CUcontext context) {
+    CHECK_CUDA(cuCtxPushCurrent(context));
+  }
+  ~CurrentContext() {
+    CUcontext popped;
+    cuCtxPopCurrent(&popped);
+  }
+};
+} // namespace
+
+struct Kernel::CompiledKernel {
+  std::unique_ptr<llvm::orc::LLJIT> jit;
+  Fn launch = nullptr;
+  CUdevice device{};
+  CUcontext context = nullptr;
+  CUmodule module = nullptr;
+  CUfunction function = nullptr;
+  CUdeviceptr output = 0;
+
+  ~CompiledKernel() {
+    if (!context)
+      return;
+    if (cuCtxPushCurrent(context) == CUDA_SUCCESS) {
+      if (output)
+        cuMemFree(output);
+      if (module)
+        cuModuleUnload(module);
+      CUcontext popped;
+      cuCtxPopCurrent(&popped);
+    }
+    cuDevicePrimaryCtxRelease(device);
+  }
+};
 
 Kernel::Kernel(std::string einsum, std::string src,
                std::vector<InputTensor> ins)
@@ -105,18 +143,43 @@ Timing Kernel::compile() {
 
   llvm::ExitOnError exitOnError;
 
-  auto jit = exitOnError(llvm::orc::LLJITBuilder().create());
-  auto addFn = codegenHost(jit);
-
-  std::cout << addFn(1, 1) << "\n";
-
+  auto next = std::make_unique<CompiledKernel>();
+  next->jit = exitOnError(llvm::orc::LLJITBuilder().create());
+  next->launch = codegenHost(next->jit);
   t.tick("codegen-host");
+
+  std::string ptx = codegenDevice();
+  t.tick("codegen-device");
+
+  CHECK_CUDA(cuInit(0));
+  CHECK_CUDA(cuDeviceGet(&next->device, 0));
+  CHECK_CUDA(cuDevicePrimaryCtxRetain(&next->context, next->device));
+  CurrentContext current(next->context);
+  CHECK_CUDA(cuModuleLoadData(&next->module, ptx.c_str()));
+  CHECK_CUDA(cuModuleGetFunction(&next->function, next->module, "add"));
+  CHECK_CUDA(cuMemAlloc(&next->output, sizeof(std::int32_t)));
+  compiled = std::move(next);
+  t.tick("load");
 
   return t;
 }
 
 Timing Kernel::run() {
   Timing t(1);
+
+  if (!compiled)
+    throw std::logic_error("Kernel::run requires a compiled kernel");
+
+  CurrentContext current(compiled->context);
+  // Exercise the generated scalar add until codegen accepts tensor operands.
+  CHECK_CUDA(static_cast<CUresult>(compiled->launch(
+      reinterpret_cast<void *>(&cuLaunchKernel), compiled->function, 2, 3,
+      compiled->output)));
+  CHECK_CUDA(cuStreamSynchronize(nullptr));
+  std::int32_t sum;
+  CHECK_CUDA(cuMemcpyDtoH(&sum, compiled->output, sizeof(sum)));
+  if (sum != 5)
+    throw std::runtime_error("generated add kernel returned " + std::to_string(sum));
 
   t.tick("run");
   return t;

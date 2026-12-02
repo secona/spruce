@@ -10,6 +10,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(MLIR REQUIRED CONFIG)
 find_package(CUDAToolkit REQUIRED)
+# NixOS exposes the installed runtime driver outside the toolkit.
+if(EXISTS "/run/opengl-driver/lib/libcuda.so.1")
+  list(PREPEND CMAKE_BUILD_RPATH "/run/opengl-driver/lib")
+endif()
 
 # In split toolkits, nvcc can report its own include directory instead.
 if(EXISTS "${CUDAToolkit_TARGET_DIR}/include/cuda.h")

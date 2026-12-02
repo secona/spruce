@@ -41,6 +41,7 @@ target_link_libraries(Spruce
   SpruceTransforms
   SpruceUtils
   PRIVATE
+  CUDA::cuda_driver
   MLIRExecutionEngine
   MLIRParser
   MLIRRegisterAllDialects

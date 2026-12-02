@@ -35,8 +35,8 @@ class Kernel {
 
   mlir::MLIRContext mlirContext;
 
-  std::unique_ptr<mlir::ExecutionEngine> engine;
-  std::function<void(void **)> kernelFn;
+  struct CompiledKernel;
+  std::unique_ptr<CompiledKernel> compiled;
 
   StridedMemRefType<_Float16, 2> result{};
 
