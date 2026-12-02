@@ -14,6 +14,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
 
 #include <memory>
@@ -115,24 +116,28 @@ CodegenHost::LaunchFn CodegenHost::genLaunchFn() {
   return addFn;
 }
 
-std::string CodegenDevice::emitPTX() {
-  llvm::Triple triple("nvptx64-nvidia-cuda");
-  std::string error;
+CodegenDevice::CodegenDevice(CodegenDeviceOptions opt) {
+  ctx = std::make_unique<llvm::LLVMContext>();
+  module = std::make_unique<llvm::Module>("spruce_host", *ctx);
+  b = std::make_unique<llvm::IRBuilder<>>(*ctx);
 
-  const auto *target = llvm::TargetRegistry::lookupTarget(triple, error);
+  llvm::Triple triple(opt.triple);
 
+  std::string e;
+  target = llvm::TargetRegistry::lookupTarget(triple, e);
   if (!target)
-    throw std::runtime_error(error);
+    throw std::runtime_error(e);
 
-  std::unique_ptr<llvm::TargetMachine> machine(target->createTargetMachine(
-      triple, "sm_86", "+ptx71", llvm::TargetOptions{}, std::nullopt));
-
+  machine = target->createTargetMachine(
+    triple, opt.cc, opt.ptx, llvm::TargetOptions{}, std::nullopt);
   if (!machine)
     throw std::runtime_error("cannot create target machine");
 
   module->setTargetTriple(triple);
   module->setDataLayout(machine->createDataLayout());
+}
 
+std::string CodegenDevice::emitPTX() {
   auto *i32T = b->getInt32Ty();
   auto *ptrT = b->getPtrTy(1);
 

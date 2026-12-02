@@ -2,6 +2,7 @@
 
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/MC/TargetRegistry.h"
 
 #include <cstdint>
 #include <memory>
@@ -23,17 +24,24 @@ public:
   LaunchFn genLaunchFn();
 };
 
+struct CodegenDeviceOptions {
+  /// Target triple.
+  std::string triple = "nvptx64-nvidia-cuda";
+  /// Compute capability.
+  std::string cc = "sm_86";
+  /// PTX ISA version.
+  std::string ptx = "+ptx71";
+};
+
 class CodegenDevice {
   std::unique_ptr<llvm::LLVMContext> ctx;
   std::unique_ptr<llvm::Module> module;
+  llvm::TargetMachine *machine;
+  const llvm::Target *target;
   std::unique_ptr<llvm::IRBuilder<>> b;
 
 public:
-  CodegenDevice() {
-    ctx = std::make_unique<llvm::LLVMContext>();
-    module = std::make_unique<llvm::Module>("spruce_host", *ctx);
-    b = std::make_unique<llvm::IRBuilder<>>(*ctx);
-  }
+  CodegenDevice(CodegenDeviceOptions opt = {});
 
   std::string emitPTX();
 };
