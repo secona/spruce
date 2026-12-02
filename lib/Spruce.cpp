@@ -32,6 +32,10 @@ namespace spruce {
 
 void init() {
   CuDriver driver;
+
+  CuDevice device;
+  device.driver = driver;
+  device.init();
 }
 
 // -----------------------------------------------------------------------------

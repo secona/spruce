@@ -2,7 +2,17 @@
 
 #include "llvm/Support/DynamicLibrary.h"
 
+#include <cuda.h>
 #include <stdexcept>
+#include <string>
+
+#define CHECK_CUDA(func)                                                       \
+  {                                                                            \
+    const CUresult status = (func);                                            \
+    if (status != CUDA_SUCCESS)                                                \
+      throw std::runtime_error(#func " failed with CUDA driver error " +       \
+                               std::to_string(status));                        \
+  }
 
 // -----------------------------------------------------------------------------
 // CUDA driver ABI
@@ -37,4 +47,34 @@ class CuDriver {
   }
 
   llvm::sys::DynamicLibrary lib = load();
+
+  template <typename F> F s(const char *name) {
+    auto *addr = lib.getAddressOfSymbol(name);
+
+    if (!addr)
+      throw std::runtime_error(std::string("CUDA driver is missing ") + name);
+
+    return reinterpret_cast<F>(addr);
+  }
+
+public:
+  decltype(&::cuInit) init = s<decltype(init)>("cuInit");
+};
+
+// -----------------------------------------------------------------------------
+// CuDevice
+// -----------------------------------------------------------------------------
+
+struct CuDevice {
+  CuDriver driver;
+  int device = 0;
+  CuContext ctx = nullptr;
+
+  CuDevice() = default;
+  CuDevice(const CuDevice &) = delete;
+  CuDevice &operator=(const CuDevice &) = delete;
+
+  ~CuDevice() = default;
+
+  void init();
 };

@@ -12,6 +12,7 @@ add_subdirectory(Conversions)
 add_subdirectory(Pipelines)
 
 add_library(Spruce
+  CUDA.cpp
   Spruce.cpp
   Timing.cpp
   Analyses/SparsityAnalysis.cpp
@@ -28,6 +29,7 @@ target_include_directories(Spruce PUBLIC "${PROJECT_SOURCE_DIR}/include")
 target_link_libraries(Spruce
   PUBLIC
   adlet
+  CUDA::toolkit
   PRIVATE
   SprucePipeline
   SpruceTransforms

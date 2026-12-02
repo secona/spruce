@@ -9,6 +9,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(MLIR REQUIRED CONFIG)
+find_package(CUDAToolkit REQUIRED)
+
+# In split toolkits, nvcc can report its own include directory instead.
+if(EXISTS "${CUDAToolkit_TARGET_DIR}/include/cuda.h")
+  target_include_directories(CUDA::toolkit SYSTEM INTERFACE
+    "${CUDAToolkit_TARGET_DIR}/include")
+endif()
 
 message(STATUS "Using MLIRConfig.cmake in: ${MLIR_DIR}")
 message(STATUS "Using LLVMConfig.cmake in: ${LLVM_DIR}")
