@@ -14,15 +14,24 @@ namespace spruce {
 void initializeCodegen();
 
 class CodegenHost {
-  std::unique_ptr<llvm::orc::LLJIT> jit;
-
 public:
   using LaunchFn = int (*)(void *, void *, std::uint32_t, std::uint32_t,
                            std::uint64_t);
 
-  CodegenHost(std::unique_ptr<llvm::orc::LLJIT> jit) : jit(std::move(jit)) {}
+private:
+  std::unique_ptr<llvm::orc::LLJIT> jit;
+  LaunchFn launcher = nullptr;
 
-  LaunchFn genLaunchFn();
+  std::unique_ptr<llvm::LLVMContext> ctx;
+  std::unique_ptr<llvm::Module> module;
+  std::unique_ptr<llvm::IRBuilder<>> b;
+
+  void genLaunchFn();
+
+public:
+  CodegenHost(std::unique_ptr<llvm::orc::LLJIT> hostJit);
+
+  LaunchFn emitLaunchFn();
 };
 
 struct CodegenDeviceOptions {
@@ -35,10 +44,11 @@ struct CodegenDeviceOptions {
 };
 
 class CodegenDevice {
-  std::unique_ptr<llvm::LLVMContext> ctx;
-  std::unique_ptr<llvm::Module> module;
   std::unique_ptr<llvm::TargetMachine> machine;
   const llvm::Target *target;
+
+  std::unique_ptr<llvm::LLVMContext> ctx;
+  std::unique_ptr<llvm::Module> module;
   std::unique_ptr<llvm::IRBuilder<>> b;
 
   void genKernelFn();

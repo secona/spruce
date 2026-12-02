@@ -145,7 +145,7 @@ Timing Kernel::compile() {
   auto next = std::make_unique<CompiledKernel>();
   auto jit = exitOnError(llvm::orc::LLJITBuilder().create());
   next->codegenHost = std::make_unique<CodegenHost>(std::move(jit));
-  next->launch = next->codegenHost->genLaunchFn();
+  next->launch = next->codegenHost->emitLaunchFn();
   t.tick("codegen-host");
 
   next->ptx = CodegenDevice().emitPTX();

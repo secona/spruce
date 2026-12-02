@@ -35,30 +35,32 @@ void initializeCodegen() {
   (void)initialized;
 }
 
-CodegenHost::LaunchFn CodegenHost::genLaunchFn() {
-  llvm::ExitOnError exitOnError;
+// -----------------------------------------------------------------------------
+// CodegenHost
+// -----------------------------------------------------------------------------
 
-  auto ctx = std::make_unique<llvm::LLVMContext>();
-  auto module = std::make_unique<llvm::Module>("spruce", *ctx);
+CodegenHost::CodegenHost(std::unique_ptr<llvm::orc::LLJIT> jit)
+    : jit(std::move(jit)) {
+  ctx = std::make_unique<llvm::LLVMContext>();
+  module = std::make_unique<llvm::Module>("spruce", *ctx);
+  b = std::make_unique<llvm::IRBuilder<>>(*ctx);
 
-  module->setDataLayout(jit->getDataLayout());
-  module->setTargetTriple(jit->getTargetTriple());
+  module->setDataLayout(this->jit->getDataLayout());
+  module->setTargetTriple(this->jit->getTargetTriple());
+}
 
-  llvm::IRBuilder<> builder(*ctx);
-
-  auto *ptrT = builder.getPtrTy();
-  auto *i32T = builder.getInt32Ty();
-  auto *i64T = builder.getInt64Ty();
+void CodegenHost::genLaunchFn() {
+  auto *ptrT = b->getPtrTy();
+  auto *i32T = b->getInt32Ty();
+  auto *i64T = b->getInt64Ty();
 
   auto *fnT = llvm::FunctionType::get(i32T, {ptrT, ptrT, i32T, i32T, i64T},
                                       /*isVarArg=*/false);
-
   auto *fn = llvm::Function::Create(fnT, llvm::Function::ExternalLinkage,
                                     "launch_add", *module);
 
   auto *entry = llvm::BasicBlock::Create(*ctx, "entry", fn);
-
-  builder.SetInsertPoint(entry);
+  b->SetInsertPoint(entry);
 
   auto *launch = fn->getArg(0);
   auto *kernel = fn->getArg(1);
@@ -66,23 +68,23 @@ CodegenHost::LaunchFn CodegenHost::genLaunchFn() {
   auto *rhs = fn->getArg(3);
   auto *result = fn->getArg(4);
 
-  auto *aSlot = builder.CreateAlloca(i32T);
-  auto *bSlot = builder.CreateAlloca(i32T);
-  auto *resultSlot = builder.CreateAlloca(i64T);
+  auto *aSlot = b->CreateAlloca(i32T);
+  auto *bSlot = b->CreateAlloca(i32T);
+  auto *resultSlot = b->CreateAlloca(i64T);
 
-  builder.CreateStore(a, aSlot);
-  builder.CreateStore(rhs, bSlot);
-  builder.CreateStore(result, resultSlot);
+  b->CreateStore(a, aSlot);
+  b->CreateStore(rhs, bSlot);
+  b->CreateStore(result, resultSlot);
 
   auto *argsT = llvm::ArrayType::get(ptrT, 3);
-  auto *args = builder.CreateAlloca(argsT);
+  auto *args = b->CreateAlloca(argsT);
 
   llvm::Value *slots[] = {aSlot, bSlot, resultSlot};
 
   for (unsigned i = 0; i < 3; ++i) {
-    auto *slot = builder.CreateInBoundsGEP(
-        argsT, args, {builder.getInt32(0), builder.getInt32(i)});
-    builder.CreateStore(slots[i], slot);
+    auto *slot = b->CreateInBoundsGEP(
+        argsT, args, {b->getInt32(0), b->getInt32(i)});
+    b->CreateStore(slots[i], slot);
   }
 
   auto *launchType =
@@ -100,13 +102,19 @@ CodegenHost::LaunchFn CodegenHost::genLaunchFn() {
 
   auto *null = llvm::ConstantPointerNull::get(ptrT);
 
-  auto *status = builder.CreateCall(
+  auto *status = b->CreateCall(
       launchType, launch,
-      {kernel, builder.getInt32(1), builder.getInt32(1), builder.getInt32(1),
-       builder.getInt32(1), builder.getInt32(1), builder.getInt32(1),
-       builder.getInt32(0), null, args, null});
+      {kernel, b->getInt32(1), b->getInt32(1), b->getInt32(1),
+       b->getInt32(1), b->getInt32(1), b->getInt32(1),
+       b->getInt32(0), null, args, null});
 
-  builder.CreateRet(status);
+  b->CreateRet(status);
+}
+
+CodegenHost::LaunchFn CodegenHost::emitLaunchFn() {
+  genLaunchFn();
+
+  llvm::ExitOnError exitOnError;
 
   module->print(llvm::outs(), nullptr);
 
