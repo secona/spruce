@@ -1,6 +1,7 @@
 #include "spruce/CUDA.h"
 #include "spruce/Spruce.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
+#include "spruce/Codegen.h"
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
 #include "spruce/Dialect/Spruce/Transforms/Passes.h"
 #include "spruce/Pipelines/SprucePipeline.h"
@@ -36,6 +37,8 @@ void init() {
   CuDevice device;
   device.driver = driver;
   device.init();
+
+  initializeCodegen();
 }
 
 // -----------------------------------------------------------------------------

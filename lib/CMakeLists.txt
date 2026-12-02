@@ -13,6 +13,7 @@ add_subdirectory(Pipelines)
 
 add_library(Spruce
   CUDA.cpp
+  Codegen.cpp
   Spruce.cpp
   Timing.cpp
   Analyses/SparsityAnalysis.cpp
