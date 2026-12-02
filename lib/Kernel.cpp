@@ -1,4 +1,5 @@
 #include "spruce/Kernel.h"
+#include "spruce/Codegen.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
 #include "spruce/Dialect/Spruce/Transforms/Passes.h"
@@ -102,93 +103,20 @@ Timing Kernel::compile() {
 
   t.tick("spa");
 
-  // ---------------------------------------------------------------------------
-  // Lowering MLIR
-  // ---------------------------------------------------------------------------
+  llvm::ExitOnError exitOnError;
 
-  auto module =
-      mlir::parseSourceString<mlir::ModuleOp>(mlirSrc, &mlirContext);
-  if (!module)
-    throw std::runtime_error("Failed to parse the built-in Spruce kernel");
+  auto jit = exitOnError(llvm::orc::LLJITBuilder().create());
+  auto addFn = codegenHost(jit);
 
-  mlir::PassManager pm(&mlirContext);
-  pm.addPass(mlir::spruce::createAttachSparsityPass(ins, out));
-  mlir::spruce::buildSprucePipeline(pm);
-  if (pm.run(*module).failed())
-    throw std::runtime_error("Failed to lower the built-in Spruce kernel");
+  std::cout << addFn(1, 1) << "\n";
 
-  t.tick("mlir");
-
-  // ---------------------------------------------------------------------------
-  // Translate to LLVM
-  // ---------------------------------------------------------------------------
-
-  llvm::InitializeNativeTarget();
-  llvm::InitializeNativeTargetAsmPrinter();
-
-  auto optPipeline = mlir::makeOptimizingTransformer(
-      /*optLevel=*/3, /*sizeLevel=*/0,
-      /*targetMachine=*/nullptr);
-  std::vector<llvm::StringRef> sharedLibs = {SPRUCE_CUDA_RUNTIME_LIBRARY};
-  mlir::ExecutionEngineOptions options;
-  options.transformer = optPipeline;
-  options.sharedLibPaths = sharedLibs;
-
-  auto maybeEngine = mlir::ExecutionEngine::create(*module, options);
-  if (!maybeEngine)
-    throw std::runtime_error(llvm::toString(maybeEngine.takeError()));
-  engine = std::move(*maybeEngine);
-
-  engine->initialize();
-  auto maybeSpgemm = engine->lookupPacked("spgemm");
-  if (!maybeSpgemm)
-    throw std::runtime_error(llvm::toString(maybeSpgemm.takeError()));
-  kernelFn = *maybeSpgemm;
-
-  t.tick("execution-engine");
+  t.tick("codegen-host");
 
   return t;
 }
 
 Timing Kernel::run() {
   Timing t(1);
-
-  // ---------------------------------------------------------------------------
-  // Invoke
-  // ---------------------------------------------------------------------------
-
-  auto pack = [](const InputTensor &input, std::vector<_Float16> &data) {
-    taco::Tensor<double> matrix(taco::read(input.path, taco::Sparse));
-    const auto &shape = input.adletTensor->sizes;
-    if (matrix.getDimensions() != shape)
-      throw std::runtime_error("matrix dimensions changed for " + input.name);
-
-    int64_t rows = shape[0], cols = shape[1];
-    data.resize(rows * cols);
-    for (const auto &[crd, value] : matrix)
-      data[crd[0] * cols + crd[1]] = static_cast<_Float16>(value);
-
-    return StridedMemRefType<_Float16, 2>{
-        data.data(), data.data(), 0, {rows, cols}, {cols, 1}};
-  };
-
-  std::vector<_Float16> aData, bData;
-  auto a = pack(ins[0], aData);
-  auto b = pack(ins[1], bData);
-  StridedMemRefType<_Float16, 2> c{};
-
-  void *args[] = {
-      &a.basePtr, &a.data, &a.offset,
-      &a.sizes[0], &a.sizes[1], &a.strides[0], &a.strides[1],
-      &b.basePtr, &b.data, &b.offset,
-      &b.sizes[0], &b.sizes[1], &b.strides[0], &b.strides[1],
-      &c,
-  };
-
-  kernelFn(args);
-
-  std::free(result.basePtr);
-  result = c;
 
   t.tick("run");
   return t;
