@@ -150,7 +150,7 @@ Timing Kernel::compile() {
   next->launch = next->codegen->codegenHost();
   t.tick("codegen-host");
 
-  std::string ptx = codegenDevice();
+  std::string ptx = next->codegen->codegenDevice();
   t.tick("codegen-device");
 
   CHECK_CUDA(cuInit(0));

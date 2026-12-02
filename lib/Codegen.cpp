@@ -115,7 +115,7 @@ Codegen::LaunchFn Codegen::codegenHost() {
   return addFn;
 }
 
-std::string codegenDevice() {
+std::string Codegen::codegenDevice() {
   llvm::Triple triple("nvptx64-nvidia-cuda");
   std::string error;
 

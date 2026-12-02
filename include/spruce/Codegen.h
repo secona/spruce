@@ -10,8 +10,6 @@ namespace spruce {
 /// Initializes LLVM.
 void initializeCodegen();
 
-std::string codegenDevice();
-
 class Codegen {
   std::unique_ptr<llvm::orc::LLJIT> jit;
 
@@ -21,6 +19,7 @@ public:
   Codegen(std::unique_ptr<llvm::orc::LLJIT> jit) : jit(std::move(jit)) {}
 
   LaunchFn codegenHost();
+  std::string codegenDevice();
 };
 
 } // namespace spruce
