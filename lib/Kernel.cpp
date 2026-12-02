@@ -18,6 +18,7 @@
 #include "mlir/Parser/Parser.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Target/LLVMIR/Dialect/All.h"
+#include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/TargetSelect.h"
 
@@ -67,8 +68,8 @@ struct CurrentContext {
 } // namespace
 
 struct Kernel::CompiledKernel {
-  std::unique_ptr<llvm::orc::LLJIT> jit;
-  Fn launch = nullptr;
+  std::unique_ptr<Codegen> codegen;
+  Codegen::LaunchFn launch = nullptr;
   CUdevice device{};
   CUcontext context = nullptr;
   CUmodule module = nullptr;
@@ -144,8 +145,9 @@ Timing Kernel::compile() {
   llvm::ExitOnError exitOnError;
 
   auto next = std::make_unique<CompiledKernel>();
-  next->jit = exitOnError(llvm::orc::LLJITBuilder().create());
-  next->launch = codegenHost(next->jit);
+  auto jit = exitOnError(llvm::orc::LLJITBuilder().create());
+  next->codegen = std::make_unique<Codegen>(std::move(jit));
+  next->launch = next->codegen->codegenHost();
   t.tick("codegen-host");
 
   std::string ptx = codegenDevice();

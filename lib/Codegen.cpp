@@ -32,7 +32,7 @@ void initializeCodegen() {
   (void)initialized;
 }
 
-Fn codegenHost(std::unique_ptr<llvm::orc::LLJIT> &jit) {
+Codegen::LaunchFn Codegen::codegenHost() {
   llvm::ExitOnError exitOnError;
 
   auto ctx = std::make_unique<llvm::LLVMContext>();
@@ -110,7 +110,7 @@ Fn codegenHost(std::unique_ptr<llvm::orc::LLJIT> &jit) {
   exitOnError(jit->addIRModule(llvm::orc::ThreadSafeModule(std::move(module), std::move(ctx))));
 
   auto address = exitOnError(jit->lookup("launch_add"));
-  auto addFn = address.toPtr<Fn>();
+  auto addFn = address.toPtr<LaunchFn>();
 
   return addFn;
 }
