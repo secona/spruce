@@ -30,10 +30,7 @@ struct InputTensor {
 
 class Kernel {
   std::string einsum;
-  std::string mlirSrc;
   std::vector<InputTensor> ins;
-
-  mlir::MLIRContext mlirContext;
 
   struct CompiledKernel;
   std::unique_ptr<CompiledKernel> compiled;
@@ -41,7 +38,7 @@ class Kernel {
   StridedMemRefType<_Float16, 2> result{};
 
 public:
-  Kernel(std::string einsum, std::string mlirSrc, std::vector<InputTensor> ins);
+  Kernel(std::string einsum, std::vector<InputTensor> ins);
   ~Kernel();
 
   Timing compile();

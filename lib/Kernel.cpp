@@ -2,25 +2,12 @@
 #include "spruce/Codegen.h"
 #include "spruce/CUDA.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
-#include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
-#include "spruce/Dialect/Spruce/Transforms/Passes.h"
-#include "spruce/Pipelines/SprucePipeline.h"
 
 #include "adlet/graph.hpp"
 #include "taco/tensor.h"
 
-#include "mlir/ExecutionEngine/ExecutionEngine.h"
-#include "mlir/ExecutionEngine/OptUtils.h"
-#include "mlir/IR/BuiltinOps.h"
-#include "mlir/IR/DialectRegistry.h"
-#include "mlir/InitAllDialects.h"
-#include "mlir/InitAllExtensions.h"
-#include "mlir/Parser/Parser.h"
-#include "mlir/Pass/PassManager.h"
-#include "mlir/Target/LLVMIR/Dialect/All.h"
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/TargetSelect.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -91,18 +78,8 @@ struct Kernel::CompiledKernel {
   }
 };
 
-Kernel::Kernel(std::string einsum, std::string src,
-               std::vector<InputTensor> ins)
-    : einsum(einsum), mlirSrc(src), ins(ins), mlirContext([]() {
-        mlir::DialectRegistry registry;
-        registry.insert<mlir::spruce::SpruceDialect>();
-        mlir::registerAllDialects(registry);
-        mlir::registerAllExtensions(registry);
-        mlir::registerAllGPUToLLVMIRTranslations(registry);
-        mlir::registerAllToLLVMIRTranslations(registry);
-        mlir::registerBuiltinDialectTranslation(registry);
-        return mlir::MLIRContext(registry);
-      }()) {}
+Kernel::Kernel(std::string einsum, std::vector<InputTensor> ins)
+    : einsum(einsum), ins(ins) {}
 
 Kernel::~Kernel() { std::free(result.basePtr); }
 
