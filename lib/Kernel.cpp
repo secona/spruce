@@ -5,14 +5,12 @@
 #include "spruce/Analyses/SparsityAnalysis.h"
 
 #include "adlet/graph.hpp"
-#include "taco/tensor.h"
 
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/Support/Error.h"
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -94,11 +92,10 @@ Timing Kernel::compile() {
   // ---------------------------------------------------------------------------
 
   std::vector<std::shared_ptr<adlet::Tensor>> inputs(ins.size());
-  std::transform(ins.begin(), ins.end(), inputs.begin(),
-                 [](const Tensor &t) {
-                   return std::make_shared<adlet::Tensor>(
-                       t.adletTensor->sizes, t.adletTensor->sparsities, t.name);
-                 });
+  std::transform(ins.begin(), ins.end(), inputs.begin(), [](const Tensor &t) {
+    return std::make_shared<adlet::Tensor>(
+        t.getSizes().vec(), t.getSparsities().vec(), t.getName().str());
+  });
 
   // runSparsityAnalysis(inputs, einsum);
 

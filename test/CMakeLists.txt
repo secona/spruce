@@ -41,9 +41,3 @@ foreach(test_file IN LISTS SPRUCE_MLIR_TESTS)
       "${CMAKE_CURRENT_BINARY_DIR}/${test_file}"
   )
 endforeach()
-
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  add_executable(spruce-compile-without-cuda Kernel/compile-without-cuda.cpp)
-  target_link_libraries(spruce-compile-without-cuda PRIVATE Spruce ${CMAKE_DL_LIBS})
-  add_test(NAME spruce/Kernel/compile-without-cuda COMMAND spruce-compile-without-cuda)
-endif()

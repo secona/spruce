@@ -9,7 +9,7 @@
 class Tensor;
 
 namespace spruce {
-struct Tensor;
+class Tensor;
 } // namespace spruce
 
 namespace mlir::spruce {

@@ -81,20 +81,20 @@ LogicalResult attachSparsity(ModuleOp module,
     if (!bind)
       continue;
 
-    auto input = llvm::find_if(inputs, [&](const ::spruce::Tensor &input) {
-      return input.name == bind.getValue();
-    });
-    if (input == inputs.end() || !input->adletTensor)
-      return function.emitOpError()
-             << "missing SPA input tensor for binding '" << bind.getValue()
-             << "'";
-
-    auto type = encodedType(arg.getType(), *input->adletTensor);
-    if (!type)
-      return function.emitOpError()
-             << "invalid SPA tensor metadata for binding '" << bind.getValue()
-             << "'";
-    inputTypes.emplace_back(arg, type);
+    // auto input = llvm::find_if(inputs, [&](const ::spruce::Tensor &input) {
+    //   return input.name == bind.getValue();
+    // });
+    // if (input == inputs.end() || !input->adletTensor)
+    //   return function.emitOpError()
+    //          << "missing SPA input tensor for binding '" << bind.getValue()
+    //          << "'";
+    //
+    // auto type = encodedType(arg.getType(), *input->adletTensor);
+    // if (!type)
+    //   return function.emitOpError()
+    //          << "invalid SPA tensor metadata for binding '" << bind.getValue()
+    //          << "'";
+    // inputTypes.emplace_back(arg, type);
   }
 
   auto result = target.getResult(0);

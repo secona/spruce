@@ -2,6 +2,7 @@
 
 #include "adlet/tensor.hpp"
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/StringRef.h"
 
 #include <vector>
 
@@ -19,8 +20,16 @@ public:
 
   void read();
 
+  llvm::StringRef getName() const { return name; }
   llvm::ArrayRef<llvm::BitVector> getMasks() const { return masks; }
 
+  llvm::ArrayRef<int> getSizes() const { return adletTensor->sizes; }
+
+  llvm::ArrayRef<SparsityVector> getSparsities() const {
+    return adletTensor->sparsities;
+  }
+
+private:
   std::string name;
   std::string path;
   std::vector<llvm::BitVector> masks;
