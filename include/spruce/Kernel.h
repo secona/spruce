@@ -15,7 +15,7 @@ class Kernel {
   std::string einsum;
   std::vector<Tensor> ins;
 
-  std::unique_ptr<CodegenHost> codegenHost;
+  std::unique_ptr<llvm::orc::LLJIT> jit;
   CodegenHost::LaunchFn launch = nullptr;
   std::string ptx;
 

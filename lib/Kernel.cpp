@@ -53,18 +53,14 @@ Timing Kernel::compile() {
   // ---------------------------------------------------------------------------
 
   llvm::ExitOnError exitOnError;
+  jit = exitOnError(llvm::orc::LLJITBuilder().create());
+  t.tick("create-LLJIT");
 
-  auto jit = exitOnError(llvm::orc::LLJITBuilder().create());
-  auto nextHost = std::make_unique<CodegenHost>(std::move(jit));
-  auto nextLaunch = nextHost->emitLaunchFn();
+  launch = CodegenHost(*jit).emitLaunchFn();
   t.tick("codegen-host");
 
-  auto nextPTX = CodegenDevice().emitPTX();
+  ptx = CodegenDevice().emitPTX();
   t.tick("codegen-device");
-
-  codegenHost = std::move(nextHost);
-  launch = nextLaunch;
-  ptx = std::move(nextPTX);
 
   // ---------------------------------------------------------------------------
   // Loads the generated PTX to the module

@@ -19,7 +19,7 @@ public:
                            std::uint64_t);
 
 private:
-  std::unique_ptr<llvm::orc::LLJIT> jit;
+  llvm::orc::LLJIT &jit;
   LaunchFn launcher = nullptr;
 
   std::unique_ptr<llvm::LLVMContext> ctx;
@@ -29,7 +29,7 @@ private:
   void genLaunchFn();
 
 public:
-  CodegenHost(std::unique_ptr<llvm::orc::LLJIT> hostJit);
+  CodegenHost(llvm::orc::LLJIT &hostJit);
 
   LaunchFn emitLaunchFn();
 };

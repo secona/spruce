@@ -7,7 +7,6 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Intrinsics.h"
-#include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Verifier.h"
@@ -39,14 +38,14 @@ void initializeCodegen() {
 // CodegenHost
 // -----------------------------------------------------------------------------
 
-CodegenHost::CodegenHost(std::unique_ptr<llvm::orc::LLJIT> jit)
-    : jit(std::move(jit)) {
+CodegenHost::CodegenHost(llvm::orc::LLJIT &jit)
+    : jit(jit) {
   ctx = std::make_unique<llvm::LLVMContext>();
   module = std::make_unique<llvm::Module>("spruce", *ctx);
   b = std::make_unique<llvm::IRBuilder<>>(*ctx);
 
-  module->setDataLayout(this->jit->getDataLayout());
-  module->setTargetTriple(this->jit->getTargetTriple());
+  module->setDataLayout(this->jit.getDataLayout());
+  module->setTargetTriple(this->jit.getTargetTriple());
 }
 
 void CodegenHost::genLaunchFn() {
@@ -118,9 +117,9 @@ CodegenHost::LaunchFn CodegenHost::emitLaunchFn() {
 
   module->print(llvm::outs(), nullptr);
 
-  exitOnError(jit->addIRModule(llvm::orc::ThreadSafeModule(std::move(module), std::move(ctx))));
+  exitOnError(jit.addIRModule(llvm::orc::ThreadSafeModule(std::move(module), std::move(ctx))));
 
-  auto address = exitOnError(jit->lookup("launch_add"));
+  auto address = exitOnError(jit.lookup("launch_add"));
   auto addFn = address.toPtr<LaunchFn>();
 
   return addFn;
