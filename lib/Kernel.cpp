@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <cuda.h>
+#include <iostream>
 #include <memory>
 #include <utility>
 

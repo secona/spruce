@@ -7,12 +7,14 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Intrinsics.h"
+#include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/NVPTXAddrSpace.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
@@ -151,11 +153,14 @@ CodegenDevice::CodegenDevice(CodegenDeviceOptions opt) {
 }
 
 void CodegenDevice::genKernelFn() {
-  auto *i32T = b->getInt32Ty();
-  auto *ptrT = b->getPtrTy(1);
+  auto *globalPtrT = b->getPtrTy(llvm::NVPTXAS::ADDRESS_SPACE_GLOBAL);
 
-  auto *fnT =
-      llvm::FunctionType::get(b->getVoidTy(), {i32T, i32T, ptrT}, false);
+  auto *halfT = b->getHalfTy();
+  auto *half2T = llvm::FixedVectorType::get(halfT, 2);
+  const llvm::Align halfAlign(2);
+
+  auto *fnT = llvm::FunctionType::get(
+      b->getVoidTy(), {globalPtrT, globalPtrT, globalPtrT}, false);
   auto *fn = llvm::Function::Create(fnT, llvm::Function::ExternalLinkage, "add",
                                     *module);
 
@@ -164,13 +169,34 @@ void CodegenDevice::genKernelFn() {
   auto *entry = llvm::BasicBlock::Create(*ctx, "entry", fn);
   b->SetInsertPoint(entry);
 
-  auto *a = fn->getArg(0);
+  auto *lhs = fn->getArg(0);
   auto *rhs = fn->getArg(1);
   auto *result = fn->getArg(2);
 
-  auto *sum = b->CreateAdd(a, rhs);
+  auto pairAt = [&](llvm::Value *base, llvm::Value *index) {
+    return b->CreateInBoundsGEP(half2T, base, index);
+  };
 
-  b->CreateStore(sum, result);
+  auto *laneId =
+      b->CreateIntrinsic(llvm::Intrinsic::nvvm_read_ptx_sreg_laneid, {});
+  auto *lane32 = b->CreateAdd(laneId, b->getInt32(32));
+
+  auto *a0a1 = b->CreateAlignedLoad(half2T, pairAt(lhs, laneId), halfAlign);
+  auto *a2a3 = b->CreateAlignedLoad(half2T, pairAt(lhs, lane32), halfAlign);
+  auto *b0b1 = b->CreateAlignedLoad(half2T, pairAt(rhs, laneId), halfAlign);
+
+  auto *zero = llvm::Constant::getNullValue(half2T);
+
+  auto *product =
+      b->CreateIntrinsic(llvm::Intrinsic::nvvm_mma_m16n8k8_row_col_f16_f16,
+                         {a0a1, a2a3, b0b1, zero, zero});
+
+  auto *c0c1 = b->CreateExtractValue(product, {0});
+  auto *c2c3 = b->CreateExtractValue(product, {1});
+
+  b->CreateAlignedStore(c0c1, pairAt(result, laneId), halfAlign);
+  b->CreateAlignedStore(c2c3, pairAt(result, lane32), halfAlign);
+
   b->CreateRetVoid();
 }
 
@@ -179,6 +205,8 @@ std::string CodegenDevice::emitPTX() {
 
   if (llvm::verifyModule(*module, &llvm::errs()))
     throw std::runtime_error("invalid device LLVM IR");
+
+  module->print(llvm::outs(), nullptr);
 
   llvm::SmallString<0> ptx;
   llvm::raw_svector_ostream output(ptx);
