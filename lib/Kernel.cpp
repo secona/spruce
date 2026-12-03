@@ -2,11 +2,13 @@
 #include "spruce/Analyses/SparsityAnalysis.h"
 #include "spruce/CUDA.h"
 
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/Support/Error.h"
 
 #include <cstdint>
 #include <cuda.h>
+#include <cuda_fp16.h>
 #include <iostream>
 #include <memory>
 #include <utility>
@@ -72,7 +74,7 @@ Timing Kernel::compile() {
 
     CHECK_CUDA(cuModuleLoadData(&module, ptx.c_str()));
     CHECK_CUDA(cuModuleGetFunction(&function, module, "add"));
-    CHECK_CUDA(cuMemAlloc(&output, sizeof(std::int32_t)));
+    CHECK_CUDA(cuMemAlloc(&output, 16 * 8 * sizeof(__half)));
   }
 
   return t;
@@ -84,13 +86,35 @@ Timing Kernel::run() {
   {
     CurrentContextGuard current(context);
 
-    CHECK_CUDA(static_cast<CUresult>(launch(
-        reinterpret_cast<void *>(&cuLaunchKernel), function, 2, 3, output)));
+    std::array<__half, 16 * 8> a;
+    std::array<__half, 8 * 8> b;
+    std::array<__half, 16 * 8> c;
+
+    a.fill(__float2half(2.0f));
+    a.fill(__float2half(3.0f));
+
+    CUdeviceptr dA, dB;
+    CHECK_CUDA(cuMemAlloc(&dA, sizeof(a)));
+    llvm::scope_exit freeA([&] { cuMemFree(dA); });
+    CHECK_CUDA(cuMemAlloc(&dB, sizeof(b)));
+    llvm::scope_exit freeB([&] { cuMemFree(dB); });
+
+    CHECK_CUDA(cuMemcpyHtoD(dA, a.data(), sizeof(a)));
+    CHECK_CUDA(cuMemcpyHtoD(dB, b.data(), sizeof(b)));
+    t.tick("upload");
+
+    // CHECK_CUDA(static_cast<CUresult>(launch(
+    //     reinterpret_cast<void *>(&cuLaunchKernel), function, 2, 3, output)));
+    // CHECK_CUDA(cuStreamSynchronize(nullptr));
+
+    void *args[] = {&dA, &dB, &output};
+    CHECK_CUDA(cuLaunchKernel(function, 1, 1, 1, 32, 1, 1,
+                              0, nullptr, args, nullptr));
     CHECK_CUDA(cuStreamSynchronize(nullptr));
+
     t.tick("launch");
 
-    std::int32_t sum;
-    CHECK_CUDA(cuMemcpyDtoH(&sum, output, sizeof(sum)));
+    CHECK_CUDA(cuMemcpyDtoH(&c, output, sizeof(c)));
     t.tick("memcpy");
   }
 
