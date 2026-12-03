@@ -18,7 +18,7 @@ int main() {
   }
 
   const std::vector<int> shape{2, 2};
-  spruce::InputTensor a("A", ""), b("B", "");
+  spruce::Tensor a("A", ""), b("B", "");
   a.adletTensor = std::make_shared<Tensor>(shape, a.name);
   b.adletTensor = std::make_shared<Tensor>(shape, b.name);
   spruce::Kernel kernel("ij,jk->ik", {a, b});

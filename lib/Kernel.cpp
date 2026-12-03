@@ -1,4 +1,5 @@
 #include "spruce/Kernel.h"
+#include "spruce/Tensor.h"
 #include "spruce/Codegen.h"
 #include "spruce/CUDA.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
@@ -18,25 +19,6 @@
 #include <utility>
 
 namespace spruce {
-
-// -----------------------------------------------------------------------------
-// InputTensor
-// -----------------------------------------------------------------------------
-
-void InputTensor::read() {
-  taco::Tensor<double> matrix(taco::read(path, taco::Sparse));
-  const std::vector<int> &shape = matrix.getDimensions();
-
-  std::vector<SparsityVector> sparsities(2);
-  for (const auto &[crd, v] : matrix) {
-    if (v == 0.0)
-      continue;
-    sparsities[0].set(crd[0]);
-    sparsities[1].set(crd[1]);
-  }
-
-  adletTensor = std::make_shared<::Tensor>(shape, sparsities, name);
-}
 
 // -----------------------------------------------------------------------------
 // Kernel
@@ -99,7 +81,7 @@ struct Kernel::CompiledKernel {
   std::unique_ptr<LoadedKernel> loaded;
 };
 
-Kernel::Kernel(std::string einsum, std::vector<InputTensor> ins)
+Kernel::Kernel(std::string einsum, std::vector<Tensor> ins)
     : einsum(einsum), ins(ins) {}
 
 Kernel::~Kernel() = default;
@@ -113,7 +95,7 @@ Timing Kernel::compile() {
 
   std::vector<std::shared_ptr<adlet::Tensor>> inputs(ins.size());
   std::transform(ins.begin(), ins.end(), inputs.begin(),
-                 [](const InputTensor &t) {
+                 [](const Tensor &t) {
                    return std::make_shared<adlet::Tensor>(
                        t.adletTensor->sizes, t.adletTensor->sparsities, t.name);
                  });

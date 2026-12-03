@@ -47,7 +47,7 @@ RankedTensorType encodedType(Type type, const ::Tensor &tensor) {
 }
 
 LogicalResult attachSparsity(ModuleOp module,
-                             llvm::ArrayRef<::spruce::InputTensor> inputs,
+                             llvm::ArrayRef<::spruce::Tensor> inputs,
                              const ::Tensor &out) {
   linalg::GenericOp target;
   WalkResult walkResult = module.walk([&](linalg::GenericOp op) {
@@ -81,7 +81,7 @@ LogicalResult attachSparsity(ModuleOp module,
     if (!bind)
       continue;
 
-    auto input = llvm::find_if(inputs, [&](const ::spruce::InputTensor &input) {
+    auto input = llvm::find_if(inputs, [&](const ::spruce::Tensor &input) {
       return input.name == bind.getValue();
     });
     if (input == inputs.end() || !input->adletTensor)
@@ -128,7 +128,7 @@ class AttachSparsityPass
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AttachSparsityPass)
 
-  AttachSparsityPass(llvm::ArrayRef<::spruce::InputTensor> inputs,
+  AttachSparsityPass(llvm::ArrayRef<::spruce::Tensor> inputs,
                      std::shared_ptr<const ::Tensor> out)
       : inputs(inputs.begin(), inputs.end()), out(std::move(out)) {}
 
@@ -148,14 +148,14 @@ public:
   }
 
 private:
-  std::vector<::spruce::InputTensor> inputs;
+  std::vector<::spruce::Tensor> inputs;
   std::shared_ptr<const ::Tensor> out;
 };
 
 } // namespace
 
 std::unique_ptr<Pass> createAttachSparsityPass(
-    llvm::ArrayRef<::spruce::InputTensor> inputs,
+    llvm::ArrayRef<::spruce::Tensor> inputs,
     std::shared_ptr<const ::Tensor> out) {
   return std::make_unique<AttachSparsityPass>(inputs, std::move(out));
 }

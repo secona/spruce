@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spruce/Timing.h"
+#include "spruce/Tensor.h"
 
 #include <memory>
 #include <mutex>
@@ -11,26 +12,16 @@ class Tensor; // Adlet tensor
 
 namespace spruce {
 
-struct InputTensor {
-  std::string name;
-  std::string path;
-  std::shared_ptr<::Tensor> adletTensor;
-
-  InputTensor(std::string name, std::string path) : name(name), path(path) {}
-
-  void read();
-};
-
 class Kernel {
   std::string einsum;
-  std::vector<InputTensor> ins;
+  std::vector<Tensor> ins;
 
   struct CompiledKernel;
   std::mutex compiledMutex;
   std::unique_ptr<CompiledKernel> compiled;
 
 public:
-  Kernel(std::string einsum, std::vector<InputTensor> ins);
+  Kernel(std::string einsum, std::vector<Tensor> ins);
   ~Kernel();
 
   /// Generates the host launcher and device PTX.

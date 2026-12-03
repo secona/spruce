@@ -9,13 +9,13 @@
 class Tensor;
 
 namespace spruce {
-struct InputTensor;
+struct Tensor;
 } // namespace spruce
 
 namespace mlir::spruce {
 
 std::unique_ptr<Pass> createAttachSparsityPass(
-    llvm::ArrayRef<::spruce::InputTensor> inputs,
+    llvm::ArrayRef<::spruce::Tensor> inputs,
     std::shared_ptr<const ::Tensor> out);
 
 #define GEN_PASS_DECL
