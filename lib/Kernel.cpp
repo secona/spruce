@@ -55,12 +55,12 @@ Timing Kernel::compile() {
   // JIT Compilation
   // ---------------------------------------------------------------------------
 
-  llvm::ExitOnError exitOnError;
-  jit = exitOnError(llvm::orc::LLJITBuilder().create());
-  t.tick("create-LLJIT");
-
-  launch = CodegenHost(*jit).emitLaunchFn();
-  t.tick("codegen-host");
+  // llvm::ExitOnError exitOnError;
+  // jit = exitOnError(llvm::orc::LLJITBuilder().create());
+  // t.tick("create-LLJIT");
+  //
+  // launch = CodegenHost(*jit).emitLaunchFn();
+  // t.tick("codegen-host");
 
   ptx = CodegenDevice().emitPTX();
   t.tick("codegen-device");
