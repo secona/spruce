@@ -25,9 +25,6 @@ class Kernel {
   CUfunction function = nullptr;
   CUdeviceptr output = 0;
 
-  void load();
-  void unload() noexcept;
-
 public:
   Kernel(std::string einsum, std::vector<Tensor> ins);
   ~Kernel();

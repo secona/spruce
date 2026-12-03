@@ -67,4 +67,20 @@ public:
 #undef SPRUCE_CUDA_ENTRY
 };
 
+/// RAII guard for a CUDA context. Construction of this class pushes the context
+/// to the context stack, making it current, while destruction pops the context
+/// from the context stack.
+struct CurrentContextGuard {
+  explicit CurrentContextGuard(CUcontext ctx) {
+    CHECK_CUDA(cuCtxPushCurrent(ctx));
+  }
+  CurrentContextGuard(const CurrentContextGuard &) = delete;
+  CurrentContextGuard &operator=(const CurrentContextGuard &) = delete;
+
+  ~CurrentContextGuard() {
+    CUcontext popped;
+    cuCtxPopCurrent(&popped);
+  }
+};
+
 } // namespace spruce
