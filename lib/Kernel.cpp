@@ -102,7 +102,7 @@ struct Kernel::CompiledKernel {
 Kernel::Kernel(std::string einsum, std::vector<InputTensor> ins)
     : einsum(einsum), ins(ins) {}
 
-Kernel::~Kernel() { std::free(result.basePtr); }
+Kernel::~Kernel() = default;
 
 Timing Kernel::compile() {
   Timing t(3);

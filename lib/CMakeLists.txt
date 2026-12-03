@@ -16,6 +16,7 @@ add_library(Spruce
   Codegen.cpp
   Kernel.cpp
   Spruce.cpp
+  Tensor.cpp
   Timing.cpp
   Analyses/SparsityAnalysis.cpp
 )
