@@ -67,22 +67,4 @@ public:
 #undef SPRUCE_CUDA_ENTRY
 };
 
-// -----------------------------------------------------------------------------
-// CuDevice
-// -----------------------------------------------------------------------------
-
-struct CuDevice {
-  CuDriver driver;
-  CUdevice device{};
-  CUcontext ctx = nullptr;
-
-  CuDevice() = default;
-  CuDevice(const CuDevice &) = delete;
-  CuDevice &operator=(const CuDevice &) = delete;
-
-  ~CuDevice();
-
-  void init();
-};
-
 } // namespace spruce

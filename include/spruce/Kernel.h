@@ -1,14 +1,13 @@
 #pragma once
 
-#include "spruce/Timing.h"
+#include "spruce/Codegen.h"
 #include "spruce/Tensor.h"
+#include "spruce/Timing.h"
 
+#include <cuda.h>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <vector>
-
-class Tensor; // Adlet tensor
 
 namespace spruce {
 
@@ -16,9 +15,18 @@ class Kernel {
   std::string einsum;
   std::vector<Tensor> ins;
 
-  struct CompiledKernel;
-  std::mutex compiledMutex;
-  std::unique_ptr<CompiledKernel> compiled;
+  std::unique_ptr<CodegenHost> codegenHost;
+  CodegenHost::LaunchFn launch = nullptr;
+  std::string ptx;
+
+  CUdevice device{};
+  CUcontext context = nullptr;
+  CUmodule module = nullptr;
+  CUfunction function = nullptr;
+  CUdeviceptr output = 0;
+
+  void load();
+  void unload() noexcept;
 
 public:
   Kernel(std::string einsum, std::vector<Tensor> ins);

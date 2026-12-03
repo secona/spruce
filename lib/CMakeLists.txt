@@ -12,7 +12,6 @@ add_subdirectory(Conversions)
 add_subdirectory(Pipelines)
 
 add_library(Spruce
-  CUDA.cpp
   Codegen.cpp
   Kernel.cpp
   Spruce.cpp
@@ -42,6 +41,7 @@ target_link_libraries(Spruce
   SpruceTransforms
   SpruceUtils
   PRIVATE
+  CUDA::cuda_driver
   MLIRExecutionEngine
   MLIRParser
   MLIRRegisterAllDialects

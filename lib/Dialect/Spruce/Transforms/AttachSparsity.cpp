@@ -1,7 +1,7 @@
 #include "spruce/Dialect/Spruce/Transforms/Passes.h"
 #include "spruce/Dialect/Spruce/IR/SpruceAttributes.h"
 #include "spruce/Dialect/Spruce/IR/SpruceDialect.h"
-#include "spruce/Kernel.h"
+#include "spruce/Tensor.h"
 #include "spruce/Utils/SparsityBitset.h"
 
 #include "adlet/tensor.hpp"

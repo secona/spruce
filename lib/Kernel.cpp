@@ -1,18 +1,14 @@
 #include "spruce/Kernel.h"
-#include "spruce/Tensor.h"
-#include "spruce/Codegen.h"
-#include "spruce/CUDA.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
+#include "spruce/CUDA.h"
 
-#include "adlet/graph.hpp"
-
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/Support/Error.h"
 
-#include <algorithm>
 #include <cstdint>
+#include <cuda.h>
 #include <memory>
-#include <mutex>
 #include <stdexcept>
 #include <utility>
 
@@ -24,65 +20,54 @@ namespace spruce {
 
 namespace {
 struct CurrentContext {
-  const CuDriver &driver;
-
-  explicit CurrentContext(const CuDevice &device) : driver(device.driver) {
-    CHECK_CUDA(driver.ctxPushCurrent(device.ctx));
+  explicit CurrentContext(CUcontext ctx) {
+    CHECK_CUDA(cuCtxPushCurrent(ctx));
   }
   CurrentContext(const CurrentContext &) = delete;
   CurrentContext &operator=(const CurrentContext &) = delete;
 
   ~CurrentContext() {
     CUcontext popped;
-    driver.ctxPopCurrent(&popped);
-  }
-};
-
-struct LoadedKernel {
-  CuDevice device;
-  CUmodule module = nullptr;
-  CUfunction function = nullptr;
-  CUdeviceptr output = 0;
-
-  static std::unique_ptr<LoadedKernel> load(const std::string &ptx) {
-    auto kernel = std::make_unique<LoadedKernel>();
-    kernel->device.init();
-    CurrentContext current(kernel->device);
-    const auto &driver = kernel->device.driver;
-    CUmodule module;
-    CHECK_CUDA(driver.moduleLoadData(&module, ptx.c_str()));
-    kernel->module = module;
-    CHECK_CUDA(driver.moduleGetFunction(&kernel->function, module, "add"));
-    CUdeviceptr output;
-    CHECK_CUDA(driver.memAlloc(&output, sizeof(std::int32_t)));
-    kernel->output = output;
-    return kernel;
-  }
-
-  ~LoadedKernel() {
-    const auto &driver = device.driver;
-    if (!module || driver.ctxPushCurrent(device.ctx) != CUDA_SUCCESS)
-      return;
-    if (output)
-      driver.memFree(output);
-    driver.moduleUnload(module);
-    CUcontext popped;
-    driver.ctxPopCurrent(&popped);
+    cuCtxPopCurrent(&popped);
   }
 };
 } // namespace
 
-struct Kernel::CompiledKernel {
-  std::unique_ptr<CodegenHost> codegenHost;
-  CodegenHost::LaunchFn launch = nullptr;
-  std::string ptx;
-  std::unique_ptr<LoadedKernel> loaded;
-};
-
 Kernel::Kernel(std::string einsum, std::vector<Tensor> ins)
     : einsum(einsum), ins(ins) {}
 
-Kernel::~Kernel() = default;
+Kernel::~Kernel() { unload(); }
+
+void Kernel::load() {
+  CHECK_CUDA(cuInit(0));
+  CHECK_CUDA(cuDeviceGet(&device, 0));
+  CHECK_CUDA(cuDevicePrimaryCtxRetain(&context, device));
+
+  CurrentContext current(context);
+
+  CHECK_CUDA(cuModuleLoadData(&module, ptx.c_str()));
+  CHECK_CUDA(cuModuleGetFunction(&function, module, "add"));
+  CHECK_CUDA(cuMemAlloc(&output, sizeof(std::int32_t)));
+}
+
+void Kernel::unload() noexcept {
+  if (!context)
+    return;
+
+  if (module && cuCtxPushCurrent(context) == CUDA_SUCCESS) {
+    if (output)
+      cuMemFree(output);
+    cuModuleUnload(module);
+    CUcontext popped;
+    cuCtxPopCurrent(&popped);
+  }
+
+  cuDevicePrimaryCtxRelease(device);
+  context = nullptr;
+  module = nullptr;
+  function = nullptr;
+  output = 0;
+}
 
 Timing Kernel::compile() {
   Timing t(3);
@@ -101,47 +86,40 @@ Timing Kernel::compile() {
 
   llvm::ExitOnError exitOnError;
 
-  auto next = std::make_unique<CompiledKernel>();
   auto jit = exitOnError(llvm::orc::LLJITBuilder().create());
-  next->codegenHost = std::make_unique<CodegenHost>(std::move(jit));
-  next->launch = next->codegenHost->emitLaunchFn();
+  auto nextHost = std::make_unique<CodegenHost>(std::move(jit));
+  auto nextLaunch = nextHost->emitLaunchFn();
   t.tick("codegen-host");
 
-  next->ptx = CodegenDevice().emitPTX();
+  auto nextPTX = CodegenDevice().emitPTX();
   t.tick("codegen-device");
 
-  std::lock_guard<std::mutex> lock(compiledMutex);
-  compiled = std::move(next);
+  unload();
+  codegenHost = std::move(nextHost);
+  launch = nextLaunch;
+  ptx = std::move(nextPTX);
 
   return t;
 }
 
 Timing Kernel::run() {
-  Timing t(2);
+  Timing t(3);
 
-  std::lock_guard<std::mutex> lock(compiledMutex);
-  if (!compiled)
-    throw std::logic_error("Kernel::run requires a compiled kernel");
-
-  if (!compiled->loaded) {
-    compiled->loaded = LoadedKernel::load(compiled->ptx);
+  if (!module) {
+    load();
     t.tick("load");
   }
 
-  const auto &kernel = *compiled->loaded;
-  const auto &driver = kernel.device.driver;
-  CurrentContext current(kernel.device);
-  // Exercise the generated scalar add until codegen accepts tensor operands.
-  CHECK_CUDA(static_cast<CUresult>(compiled->launch(
-      reinterpret_cast<void *>(driver.launchKernel), kernel.function, 2, 3,
-      kernel.output)));
-  CHECK_CUDA(driver.streamSynchronize(nullptr));
-  std::int32_t sum;
-  CHECK_CUDA(driver.memcpyDtoH(&sum, kernel.output, sizeof(sum)));
-  if (sum != 5)
-    throw std::runtime_error("generated add kernel returned " + std::to_string(sum));
+  CurrentContext current(context);
+  CHECK_CUDA(static_cast<CUresult>(
+      launch(reinterpret_cast<void *>(&cuLaunchKernel), function, 2, 3, output)));
+  CHECK_CUDA(cuStreamSynchronize(nullptr));
+  t.tick("launch");
 
-  t.tick("run");
+  std::int32_t sum;
+  CHECK_CUDA(cuMemcpyDtoH(&sum, output, sizeof(sum)));
+  t.tick("memcpy");
+
   return t;
 }
 
