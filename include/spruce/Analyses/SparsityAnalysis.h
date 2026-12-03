@@ -2,9 +2,17 @@
 
 #include "spruce/Tensor.h"
 
+#include "adlet/einsum.hpp"
+#include "adlet/node.hpp"
+
 #include "llvm/ADT/StringRef.h"
 
+#include <vector>
+
 namespace spruce {
+
+[[nodiscard]] Tensor runSparsityPropagation(llvm::StringRef einsum,
+                                            const std::vector<Tensor> &inputs);
 
 /// Return a new tensor with one axis for each label to the right of '->'.
 /// Intersect the masks from the first matching axis in each operand that
@@ -28,16 +36,3 @@ namespace spruce {
                                   const Tensor *initialOutput = nullptr);
 
 } // namespace spruce
-
-// Adlet's CMake target defines SIZE_MACRO. Its consumer in Kernel.cpp
-// includes the Adlet definitions separately and uses these qualified names.
-#ifdef SIZE_MACRO
-class Einsum;
-class Graph;
-class Tensor;
-namespace adlet {
-using ::Einsum;
-using ::Graph;
-using ::Tensor;
-} // namespace adlet
-#endif

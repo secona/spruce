@@ -33,6 +33,34 @@ Tensor refineOutput(std::vector<llvm::BitVector> masks,
 
 } // namespace
 
+Tensor runSparsityPropagation(llvm::StringRef einsum,
+                              const std::vector<Tensor> &ins) {
+  std::vector<std::shared_ptr<::Tensor>> inputs(ins.size());
+  std::transform(ins.begin(), ins.end(), inputs.begin(), [](const Tensor &t) {
+    return std::make_shared<::Tensor>(
+        t.getSizes().vec(), t.getSparsities().vec(), t.getName().str());
+  });
+
+  if (inputs.size() != 2 || inputs[0]->sizes.size() != 2 ||
+      inputs[1]->sizes.size() != 2)
+    throw std::runtime_error("SpGEMM requires two matrices");
+  if (inputs[0]->sizes[1] != inputs[1]->sizes[0])
+    throw std::runtime_error(
+        "SpGEMM input matrices have incompatible inner dimensions");
+
+  int rows = inputs[0]->sizes[0];
+  int cols = inputs[1]->sizes[1];
+
+  auto out = std::make_shared<::Tensor>(std::vector<int>{rows, cols}, "out");
+
+  auto op = std::make_shared<::Einsum>(inputs, out, einsum.str());
+
+  auto graph = ::Graph::build_graph(inputs, out, {op});
+  graph.run_propagation();
+
+  return Tensor(out);
+}
+
 Tensor propagateEinsum(llvm::StringRef expression,
                        llvm::ArrayRef<TensorRef> inputs,
                        const Tensor *initialOutput) {

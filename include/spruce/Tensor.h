@@ -14,6 +14,7 @@ class Tensor {
 public:
   explicit Tensor(std::vector<llvm::BitVector> masks);
   explicit Tensor(std::string name, std::string path);
+  explicit Tensor(std::shared_ptr<::Tensor>);
 
   /// Start with every slice potentially nonzero.
   static Tensor dense(llvm::ArrayRef<int> shape);

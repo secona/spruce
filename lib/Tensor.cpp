@@ -10,6 +10,8 @@ Tensor::Tensor(std::vector<llvm::BitVector> masks) : masks(std::move(masks)) {}
 
 Tensor::Tensor(std::string name, std::string path) : name(name), path(path) {}
 
+Tensor::Tensor(std::shared_ptr<::Tensor> t) : adletTensor(t) {};
+
 Tensor Tensor::dense(llvm::ArrayRef<int> shape) {
   std::vector<llvm::BitVector> masks;
   masks.reserve(shape.size());
