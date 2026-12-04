@@ -43,7 +43,7 @@ struct CodegenDeviceOptions {
   std::string ptx = "+ptx71";
 };
 
-class CodegenDevice {
+class CodegenPTX {
   std::unique_ptr<llvm::TargetMachine> machine;
   const llvm::Target *target;
 
@@ -54,7 +54,7 @@ class CodegenDevice {
   void genKernelFn(int m, int n, int k);
 
 public:
-  CodegenDevice(CodegenDeviceOptions opt = {});
+  CodegenPTX(CodegenDeviceOptions opt = {});
 
   /// Emit a single-warp FP16 matmul for row-major A[m,k] and C[m,n]
   /// and column-major B[k,n]. The kernel takes pointers to A, B, and C.

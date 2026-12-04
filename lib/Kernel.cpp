@@ -84,7 +84,7 @@ Timing Kernel::compile() {
 
   const int m = out.getSizes()[0];
   const int n = out.getSizes()[1];
-  ptx = CodegenDevice().emitPTX(m, n, ins[0].getSizes()[1]);
+  ptx = CodegenPTX().emitPTX(m, n, ins[0].getSizes()[1]);
   t.tick("codegen-device");
 
   // ---------------------------------------------------------------------------

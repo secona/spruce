@@ -132,7 +132,7 @@ CodegenHost::LaunchFn CodegenHost::emitLaunchFn() {
 // CodegenDevice
 // -----------------------------------------------------------------------------
 
-CodegenDevice::CodegenDevice(CodegenDeviceOptions opt) {
+CodegenPTX::CodegenPTX(CodegenDeviceOptions opt) {
   ctx = std::make_unique<llvm::LLVMContext>();
   module = std::make_unique<llvm::Module>("spruce_device", *ctx);
   b = std::make_unique<llvm::IRBuilder<>>(*ctx);
@@ -155,7 +155,7 @@ CodegenDevice::CodegenDevice(CodegenDeviceOptions opt) {
 
 constexpr int tileM = 16, tileN = 8, tileK = 8;
 
-void CodegenDevice::genKernelFn(int m, int n, int k) {
+void CodegenPTX::genKernelFn(int m, int n, int k) {
   auto *globalPtrT = b->getPtrTy(llvm::NVPTXAS::ADDRESS_SPACE_GLOBAL);
 
   auto *i64T = b->getInt64Ty();
@@ -314,7 +314,7 @@ void CodegenDevice::genKernelFn(int m, int n, int k) {
   b->CreateRetVoid();
 }
 
-std::string CodegenDevice::emitPTX(int m, int n, int k) {
+std::string CodegenPTX::emitPTX(int m, int n, int k) {
   genKernelFn(m, n, k);
 
   if (llvm::verifyModule(*module, &llvm::errs()))
