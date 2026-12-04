@@ -1,5 +1,6 @@
 add_library(Spruce
-  Codegen.cpp
+  CodegenHost.cpp
+  CodegenPTX.cpp
   Kernel.cpp
   Spruce.cpp
   Tensor.cpp

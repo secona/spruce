@@ -1,6 +1,7 @@
 #include "spruce/Kernel.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
 #include "spruce/CUDA.h"
+#include "spruce/CodegenPTX.h"
 
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"

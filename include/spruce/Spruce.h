@@ -2,7 +2,8 @@
 
 #include "spruce/Analyses/SparsityAnalysis.h"
 #include "spruce/CUDA.h"
-#include "spruce/Codegen.h"
+#include "spruce/CodegenHost.h"
+#include "spruce/CodegenPTX.h"
 #include "spruce/Kernel.h"
 #include "spruce/Timing.h"
 

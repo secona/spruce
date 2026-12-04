@@ -1,6 +1,6 @@
 #pragma once
 
-#include "spruce/Codegen.h"
+#include "spruce/CodegenHost.h"
 #include "spruce/Tensor.h"
 #include "spruce/Timing.h"
 
