@@ -13,13 +13,14 @@ namespace spruce {
 class Tensor {
 public:
   explicit Tensor(std::vector<llvm::BitVector> masks);
-  explicit Tensor(std::string name, std::string path);
+  explicit Tensor(std::string name);
   explicit Tensor(std::shared_ptr<::Tensor>);
 
   /// Start with every slice potentially nonzero.
   static Tensor dense(llvm::ArrayRef<int> shape);
 
-  void read();
+  /// Read the MTX matrix supplied by path.
+  void read(const std::string &path);
 
   llvm::StringRef getName() const { return name; }
   llvm::ArrayRef<llvm::BitVector> getMasks() const { return masks; }
@@ -32,7 +33,6 @@ public:
 
 private:
   std::string name;
-  std::string path;
   std::vector<llvm::BitVector> masks;
   std::shared_ptr<::Tensor> adletTensor;
 };

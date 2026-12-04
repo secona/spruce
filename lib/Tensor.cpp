@@ -8,7 +8,7 @@ namespace spruce {
 
 Tensor::Tensor(std::vector<llvm::BitVector> masks) : masks(std::move(masks)) {}
 
-Tensor::Tensor(std::string name, std::string path) : name(name), path(path) {}
+Tensor::Tensor(std::string name) : name(name) {}
 
 Tensor::Tensor(std::shared_ptr<::Tensor> t) : adletTensor(t) {};
 
@@ -23,19 +23,25 @@ Tensor Tensor::dense(llvm::ArrayRef<int> shape) {
   return Tensor(std::move(masks));
 }
 
-void Tensor::read() {
-  taco::Tensor<double> matrix(taco::read(path, taco::Sparse));
+void Tensor::read(const std::string &path) {
+  taco::Tensor<double> source(taco::read(path, taco::Sparse));
+  taco::Tensor<float> matrix(source.getDimensions(), source.getFormat());
+  for (const auto &[crd, value] : source) {
+    matrix.insert({crd[0], crd[1]}, static_cast<float>(value));
+  }
+  matrix.pack();
+
   const std::vector<int> &shape = matrix.getDimensions();
 
-  std::vector<SparsityVector> sparsities(2);
-  for (const auto &[crd, v] : matrix) {
+  adletTensor = std::make_shared<::Tensor>(shape, name);
+  adletTensor->data = std::make_shared<taco::Tensor<float>>(matrix);
+
+  for (const auto &[crd, v] : *adletTensor->data) {
     if (v == 0.0)
       continue;
-    sparsities[0].set(crd[0]);
-    sparsities[1].set(crd[1]);
+    adletTensor->sparsities[0].set(crd[0]);
+    adletTensor->sparsities[1].set(crd[1]);
   }
-
-  adletTensor = std::make_shared<::Tensor>(shape, sparsities, name);
 }
 
 } // namespace spruce

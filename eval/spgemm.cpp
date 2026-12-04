@@ -5,11 +5,11 @@ int main() {
   spruce::init();
   std::cout << "initialized\n";
 
-  spruce::Tensor A("A", "./data/G11-real.mtx");
-  A.read();
+  spruce::Tensor A("A");
+  A.read("./data/G11-real.mtx");
 
-  spruce::Tensor B("B", "./data/G11-real.mtx");
-  B.read();
+  spruce::Tensor B("B");
+  B.read("./data/G11-real.mtx");
 
   spruce::Kernel kernel("ij,jk->ik", {A, B});
 

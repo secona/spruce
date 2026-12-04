@@ -57,6 +57,7 @@ Tensor runSparsityPropagation(llvm::StringRef einsum,
 
   auto graph = ::Graph::build_graph(inputs, out, {op});
   graph.run_propagation();
+  graph.print();
 
   return Tensor(out);
 }
