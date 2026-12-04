@@ -1,8 +1,18 @@
 #include "spruce/Spruce.h"
-#include "spruce/Codegen.h"
+#include "llvm/Support/TargetSelect.h"
 
 namespace spruce {
 
-void init() { initializeCodegen(); }
+void init() {
+  static const bool initialized = [] {
+    llvm::InitializeAllTargetInfos();
+    llvm::InitializeAllTargets();
+    llvm::InitializeAllTargetMCs();
+    llvm::InitializeAllAsmPrinters();
+    return true;
+  }();
+
+  (void)initialized;
+}
 
 } // namespace spruce

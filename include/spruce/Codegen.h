@@ -10,9 +10,6 @@
 
 namespace spruce {
 
-/// Initializes LLVM.
-void initializeCodegen();
-
 class CodegenHost {
 public:
   using LaunchFn = int (*)(void *, void *, std::uint32_t, std::uint32_t,
