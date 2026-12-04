@@ -48,6 +48,7 @@ class CodegenPTX {
   std::unique_ptr<llvm::Module> module;
   std::unique_ptr<llvm::IRBuilder<>> b;
 
+  llvm::Function *genKernelSignature();
   void genKernelFn(int m, int n, int k);
 
 public:

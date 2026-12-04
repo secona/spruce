@@ -142,9 +142,19 @@ CodegenPTX::CodegenPTX(CodegenDeviceOptions opt) {
 
 constexpr int tileM = 16, tileN = 8, tileK = 8;
 
-void CodegenPTX::genKernelFn(int m, int n, int k) {
+llvm::Function *CodegenPTX::genKernelSignature() {
   auto *globalPtrT = b->getPtrTy(llvm::NVPTXAS::ADDRESS_SPACE_GLOBAL);
 
+  auto *fnT = llvm::FunctionType::get(
+      b->getVoidTy(), {globalPtrT, globalPtrT, globalPtrT}, false);
+  auto *fn = llvm::Function::Create(fnT, llvm::Function::ExternalLinkage, "add",
+                                    *module);
+  fn->setCallingConv(llvm::CallingConv::PTX_Kernel);
+
+  return fn;
+}
+
+void CodegenPTX::genKernelFn(int m, int n, int k) {
   auto *i64T = b->getInt64Ty();
 
   auto *halfT = b->getHalfTy();
@@ -154,12 +164,7 @@ void CodegenPTX::genKernelFn(int m, int n, int k) {
   const uint64_t tileCols = llvm::divideCeil(n, tileN);
   const uint64_t numTiles = llvm::divideCeil(m, tileM) * tileCols;
 
-  auto *fnT = llvm::FunctionType::get(
-      b->getVoidTy(), {globalPtrT, globalPtrT, globalPtrT}, false);
-  auto *fn = llvm::Function::Create(fnT, llvm::Function::ExternalLinkage, "add",
-                                    *module);
-
-  fn->setCallingConv(llvm::CallingConv::PTX_Kernel);
+  auto *fn = genKernelSignature();
 
   auto pairAt = [&](llvm::Value *base, llvm::Value *major, int stride,
                     llvm::Value *minor) {
