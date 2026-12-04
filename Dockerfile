@@ -28,13 +28,9 @@ RUN cmake \
         -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/llvm \
-        -DLLVM_ENABLE_PROJECTS=mlir \
         -DLLVM_ENABLE_EH=ON \
         -DLLVM_ENABLE_RTTI=ON \
         -DLLVM_TARGETS_TO_BUILD='X86;NVPTX' \
-        -DMLIR_ENABLE_CUDA_RUNNER=ON \
-        -DCMAKE_CUDA_ARCHITECTURES=86 \
-        -DCMAKE_LIBRARY_PATH=/usr/local/cuda/lib64/stubs \
     && cmake \
         --build /tmp/build \
         --parallel "${BUILD_JOBS:-$(nproc)}" \
@@ -60,7 +56,6 @@ RUN cmake \
         -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH=/opt/llvm \
-        -DBUILD_TESTING=OFF \
     && cmake \
         --build /src/spruce/build \
         --parallel "${BUILD_JOBS:-$(nproc)}"
