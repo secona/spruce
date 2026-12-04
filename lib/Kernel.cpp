@@ -15,6 +15,26 @@
 
 namespace spruce {
 
+static void uploadMatrix(const Tensor &matrix, bool columnMajor,
+                         CUdeviceptr &devicePtr) {
+  const size_t rows = matrix.getSizes()[0];
+  const size_t cols = matrix.getSizes()[1];
+  std::vector<__half> values(rows * cols, __float2half(0.0f));
+
+  if (values.empty())
+    return;
+
+  for (const auto &[coord, value] : matrix.getData()) {
+    size_t index =
+        columnMajor ? coord[1] * rows + coord[0] : coord[0] * cols + coord[1];
+    values[index] = __float2half(value);
+  }
+
+  const size_t bytes = values.size() * sizeof(__half);
+  CHECK_CUDA(cuMemAlloc(&devicePtr, bytes));
+  CHECK_CUDA(cuMemcpyHtoD(devicePtr, values.data(), bytes));
+}
+
 // -----------------------------------------------------------------------------
 // Kernel
 // -----------------------------------------------------------------------------
@@ -62,7 +82,9 @@ Timing Kernel::compile() {
   // launch = CodegenHost(*jit).emitLaunchFn();
   // t.tick("codegen-host");
 
-  ptx = CodegenDevice().emitPTX();
+  const int m = out.getSizes()[0];
+  const int n = out.getSizes()[1];
+  ptx = CodegenDevice().emitPTX(m, n, ins[0].getSizes()[1]);
   t.tick("codegen-device");
 
   // ---------------------------------------------------------------------------
@@ -74,7 +96,7 @@ Timing Kernel::compile() {
 
     CHECK_CUDA(cuModuleLoadData(&module, ptx.c_str()));
     CHECK_CUDA(cuModuleGetFunction(&function, module, "add"));
-    CHECK_CUDA(cuMemAlloc(&output, 16 * 8 * sizeof(__half)));
+    CHECK_CUDA(cuMemAlloc(&output, m * n * sizeof(__half)));
   }
 
   return t;
@@ -83,24 +105,25 @@ Timing Kernel::compile() {
 Timing Kernel::run() {
   Timing t(3);
 
+  const size_t m = ins[0].getSizes()[0];
+  const size_t n = ins[1].getSizes()[1];
+
   {
     CurrentContextGuard current(context);
 
-    std::array<__half, 16 * 8> a;
-    std::array<__half, 8 * 8> b;
-    std::array<__half, 16 * 8> c;
+    std::vector<__half> c(m * n);
+    CUdeviceptr dA = 0, dB = 0;
 
-    a.fill(__float2half(2.0f));
-    a.fill(__float2half(3.0f));
+    llvm::scope_exit freeInputs([&] {
+      if (dA)
+        cuMemFree(dA);
+      if (dB)
+        cuMemFree(dB);
+    });
 
-    CUdeviceptr dA, dB;
-    CHECK_CUDA(cuMemAlloc(&dA, sizeof(a)));
-    llvm::scope_exit freeA([&] { cuMemFree(dA); });
-    CHECK_CUDA(cuMemAlloc(&dB, sizeof(b)));
-    llvm::scope_exit freeB([&] { cuMemFree(dB); });
+    uploadMatrix(ins[0], /*columnMajor=*/false, dA);
+    uploadMatrix(ins[1], /*columnMajor=*/true, dB);
 
-    CHECK_CUDA(cuMemcpyHtoD(dA, a.data(), sizeof(a)));
-    CHECK_CUDA(cuMemcpyHtoD(dB, b.data(), sizeof(b)));
     t.tick("upload");
 
     // CHECK_CUDA(static_cast<CUresult>(launch(
@@ -114,7 +137,7 @@ Timing Kernel::run() {
 
     t.tick("launch");
 
-    CHECK_CUDA(cuMemcpyDtoH(&c, output, sizeof(c)));
+    CHECK_CUDA(cuMemcpyDtoH(c.data(), output, c.size() * sizeof(__half)));
     t.tick("memcpy");
   }
 

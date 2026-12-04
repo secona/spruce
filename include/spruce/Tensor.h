@@ -26,6 +26,7 @@ public:
   llvm::ArrayRef<llvm::BitVector> getMasks() const { return masks; }
 
   llvm::ArrayRef<int> getSizes() const { return adletTensor->sizes; }
+  const taco::Tensor<float> &getData() const { return *adletTensor->data; }
 
   llvm::ArrayRef<SparsityVector> getSparsities() const {
     return adletTensor->sparsities;
