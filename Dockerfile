@@ -28,6 +28,7 @@ RUN cmake \
         -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/llvm \
+        -DLLVM_ENABLE_PROJECTS=mlir \
         -DLLVM_ENABLE_EH=ON \
         -DLLVM_ENABLE_RTTI=ON \
         -DLLVM_TARGETS_TO_BUILD='X86;NVPTX' \
@@ -37,13 +38,31 @@ RUN cmake \
         --target install \
     && rm -rf /tmp/build /src/llvm-project
 
-ENV LLVM_DIR=/opt/llvm
+ENV LLVM_DIR=/opt/llvm/lib/cmake/llvm
+ENV PATH="/opt/llvm/bin:${PATH}"
+
+# ------------------------------------------------------------------------------
+# Build the CUDA Tile dialect against the same LLVM and MLIR installation
+# ------------------------------------------------------------------------------
+
+RUN git clone --depth 1 --branch v13.3.3 \
+        https://github.com/NVIDIA/cuda-tile.git /src/cuda-tile \
+    && cmake \
+        -S /src/cuda-tile \
+        -B /src/cuda-tile/build \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCUDA_TILE_USE_LLVM_INSTALL_DIR=/opt/llvm \
+    && cmake \
+        --build /src/cuda-tile/build \
+        --parallel "${BUILD_JOBS:-$(nproc)}" \
+        --target CudaTileDialect
 
 # ------------------------------------------------------------------------------
 # Prepare Spruce source
 # ------------------------------------------------------------------------------
 
-COPY . /src/spruce
+COPY --exclude=build --exclude=compile_commands.json . /src/spruce
 RUN git -C /src/spruce submodule update --init --recursive
 
 # ------------------------------------------------------------------------------

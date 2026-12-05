@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(LLVM REQUIRED CONFIG)
+find_package(MLIR REQUIRED CONFIG HINTS "${LLVM_DIR}/../mlir")
 find_package(CUDAToolkit REQUIRED)
 # NixOS exposes the installed runtime driver outside the toolkit.
 if(EXISTS "/run/opengl-driver/lib/libcuda.so.1")

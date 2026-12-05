@@ -1,3 +1,22 @@
+set(SPRUCE_CUDA_TILE_BUILD_DIR "${PROJECT_SOURCE_DIR}/../cuda-tile/build"
+  CACHE PATH "Configured CUDA Tile build directory")
+# Use the source headers that produced the library alongside its generated headers.
+load_cache("${SPRUCE_CUDA_TILE_BUILD_DIR}" READ_WITH_PREFIX spruce_
+  CUDA_TILE_SOURCE_DIR CUDA_TILE_ENABLE_TESTING)
+unset(spruce_cuda_tile_dialect CACHE)
+find_library(spruce_cuda_tile_dialect CudaTileDialect REQUIRED
+  PATHS "${SPRUCE_CUDA_TILE_BUILD_DIR}/lib" NO_DEFAULT_PATH)
+add_library(CudaTileDialect UNKNOWN IMPORTED GLOBAL)
+set_target_properties(CudaTileDialect PROPERTIES
+  IMPORTED_LOCATION "${spruce_cuda_tile_dialect}"
+  INTERFACE_INCLUDE_DIRECTORIES "${spruce_CUDA_TILE_SOURCE_DIR}/include;${SPRUCE_CUDA_TILE_BUILD_DIR}/include;${MLIR_INCLUDE_DIRS}")
+target_link_libraries(CudaTileDialect INTERFACE
+  MLIRIR MLIRControlFlowInterfaces MLIRFunctionInterfaces
+  MLIRInferTypeOpInterface MLIRSideEffectInterfaces MLIRViewLikeInterface)
+if(spruce_CUDA_TILE_ENABLE_TESTING)
+  target_compile_definitions(CudaTileDialect INTERFACE TILE_IR_INCLUDE_TESTS=1)
+endif()
+
 set(ADLET_SOURCE_DIR "${PROJECT_SOURCE_DIR}/third_party/adlet")
 set(TACO_PROJECT_DIR "${PROJECT_SOURCE_DIR}/third_party/taco")
 

@@ -19,5 +19,5 @@ else()
 endif()
 target_link_libraries(Spruce
   PUBLIC adlet CUDA::toolkit
-  PRIVATE CUDA::cuda_driver ${spruce_llvm_libraries}
+  PRIVATE CUDA::cuda_driver CudaTileDialect ${spruce_llvm_libraries}
 )
