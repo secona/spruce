@@ -17,10 +17,10 @@ public:
   std::string einsum;
 
   llvm::SmallVector<std::string> ins;
-  llvm::SmallVector<std::vector<int>> insSizes;
+  llvm::SmallVector<llvm::SmallVector<int>> insSizes;
 
   std::string out;
-  std::vector<int> outSizes;
+  llvm::SmallVector<int> outSizes;
 
   /// Distinct input labels in order of first appearance.
   llvm::SmallVector<char> indices;

@@ -39,7 +39,7 @@ Einsum::Einsum(std::string expression, std::vector<Tensor> inputs)
     }
 
     ins.push_back(labels.str());
-    insSizes.push_back(shape);
+    insSizes.emplace_back(shape.begin(), shape.end());
   }
 
   out = ref.drop_front(arrow + 2).trim().str();
