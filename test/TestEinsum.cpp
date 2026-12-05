@@ -37,6 +37,10 @@ void testMatmulChained() {
   auto C = Tensor("C", {3, 4});
   auto einsum = Einsum("ij,jk,kl->il", {A, B, C});
 
+  assert((einsum.indices == llvm::SmallVector<char>{'i', 'j', 'k', 'l'}));
+  assert((einsum.parallelIndices == llvm::SmallVector<char>{'i', 'l'}));
+  assert((einsum.reductionIndices == llvm::SmallVector<char>{'j', 'k'}));
+
   assert(einsum.ins.size() == 3);
   assert(einsum.ins[0] == "ij");
   assert(einsum.ins[1] == "jk");
@@ -62,7 +66,7 @@ void testMatmulChained() {
 
 void testMatvec() {
   auto A = Tensor("A", {1, 2});
-  auto v = Tensor("B", {2});
+  auto v = Tensor("v", {2});
   auto einsum = Einsum("ij,j->i", {A, v});
 
   assert(einsum.ins.size() == 2);
@@ -82,6 +86,24 @@ void testMatvec() {
   assert(einsum.outSizes[0] == 1);
 }
 
+void testTranspose() {
+  auto A = Tensor("A", {2, 3});
+  auto einsum = Einsum("ji->ij", {A});
+
+  assert((einsum.indices == llvm::SmallVector<char>{'j', 'i'}));
+  assert((einsum.parallelIndices == llvm::SmallVector<char>{'i', 'j'}));
+  assert(einsum.reductionIndices.empty());
+}
+
+void testTrace() {
+  auto A = Tensor("A", {3, 3});
+  auto einsum = Einsum("ii->", {A});
+
+  assert(einsum.indices == llvm::SmallVector<char>{'i'});
+  assert(einsum.parallelIndices.empty());
+  assert(einsum.reductionIndices == llvm::SmallVector<char>{'i'});
+}
+
 void testInvalids() {
   assertThrows<std::invalid_argument>(
       "inconsistent extent for einsum label", [] {
@@ -95,5 +117,7 @@ int main() {
   testMatmul();
   testMatmulChained();
   testMatvec();
+  testTranspose();
+  testTrace();
   testInvalids();
 }

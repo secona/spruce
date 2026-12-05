@@ -22,6 +22,13 @@ public:
   std::string out;
   std::vector<int> outSizes;
 
+  /// Distinct input labels in order of first appearance.
+  llvm::SmallVector<char> indices;
+  /// Free labels in output-axis order, aligned with outSizes.
+  llvm::SmallVector<char> parallelIndices;
+  /// Input labels absent from the output, in order of first appearance.
+  llvm::SmallVector<char> reductionIndices;
+
   Einsum(std::string einsum, std::vector<Tensor> inputs);
 };
 

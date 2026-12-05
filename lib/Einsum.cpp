@@ -32,7 +32,9 @@ Einsum::Einsum(std::string expression, std::vector<Tensor> inputs)
 
     for (size_t axis = 0; axis < shape.size(); ++axis) {
       auto [it, inserted] = extents.emplace(labels[axis], shape[axis]);
-      if (!inserted && it->second != shape[axis])
+      if (inserted)
+        indices.push_back(labels[axis]);
+      else if (it->second != shape[axis])
         throw std::invalid_argument("inconsistent extent for einsum label");
     }
 
@@ -47,7 +49,13 @@ Einsum::Einsum(std::string expression, std::vector<Tensor> inputs)
       throw std::invalid_argument("unknown einsum output label");
     if (out.find(out[axis]) != axis)
       throw std::invalid_argument("repeated einsum output label");
+    parallelIndices.push_back(out[axis]);
     outSizes.push_back(it->second);
+  }
+
+  for (char label : indices) {
+    if (out.find(label) == std::string::npos)
+      reductionIndices.push_back(label);
   }
 }
 

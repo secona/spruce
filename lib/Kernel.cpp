@@ -14,7 +14,7 @@ namespace spruce {
 // -----------------------------------------------------------------------------
 
 Kernel::Kernel(std::string einsum, std::vector<Tensor> ins)
-    : einsum(einsum), ins(ins) {
+    : einsum(einsum, ins), ins(ins) {
   CHECK_CUDA(cuInit(0));
   CHECK_CUDA(cuDeviceGet(&device, 0));
   CHECK_CUDA(cuDevicePrimaryCtxRetain(&context, device));
