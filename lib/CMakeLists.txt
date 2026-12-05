@@ -10,7 +10,6 @@ add_library(Spruce
 target_include_directories(Spruce PUBLIC
   "${PROJECT_SOURCE_DIR}/include"
   ${LLVM_INCLUDE_DIRS}
-  ${MLIR_INCLUDE_DIRS}
 )
 if(LLVM_LINK_LLVM_DYLIB)
   set(spruce_llvm_libraries LLVM)

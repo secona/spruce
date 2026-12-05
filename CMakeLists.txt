@@ -22,9 +22,6 @@ endif()
 
 message(STATUS "Using LLVMConfig.cmake in: ${LLVM_DIR}")
 
-set(LLVM_RUNTIME_OUTPUT_INTDIR "${CMAKE_BINARY_DIR}/bin")
-set(LLVM_LIBRARY_OUTPUT_INTDIR "${CMAKE_BINARY_DIR}/lib")
-
 add_definitions(${LLVM_DEFINITIONS})
 
 add_subdirectory(third_party)

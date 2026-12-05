@@ -3,13 +3,15 @@ set(SPRUCE_CUDA_TILE_BUILD_DIR "${PROJECT_SOURCE_DIR}/../cuda-tile/build"
 # Use the source headers that produced the library alongside its generated headers.
 load_cache("${SPRUCE_CUDA_TILE_BUILD_DIR}" READ_WITH_PREFIX spruce_
   CUDA_TILE_SOURCE_DIR CUDA_TILE_ENABLE_TESTING)
-unset(spruce_cuda_tile_dialect CACHE)
-find_library(spruce_cuda_tile_dialect CudaTileDialect REQUIRED
-  PATHS "${SPRUCE_CUDA_TILE_BUILD_DIR}/lib" NO_DEFAULT_PATH)
-add_library(CudaTileDialect UNKNOWN IMPORTED GLOBAL)
-set_target_properties(CudaTileDialect PROPERTIES
-  IMPORTED_LOCATION "${spruce_cuda_tile_dialect}"
-  INTERFACE_INCLUDE_DIRECTORIES "${spruce_CUDA_TILE_SOURCE_DIR}/include;${SPRUCE_CUDA_TILE_BUILD_DIR}/include;${MLIR_INCLUDE_DIRS}")
+foreach(component IN ITEMS CudaTileDialect CudaTileBytecodeCommon CudaTileBytecodeWriter)
+  unset(spruce_tile_library CACHE)
+  find_library(spruce_tile_library ${component} REQUIRED
+    PATHS "${SPRUCE_CUDA_TILE_BUILD_DIR}/lib" NO_DEFAULT_PATH)
+  add_library(${component} UNKNOWN IMPORTED GLOBAL)
+  set_target_properties(${component} PROPERTIES IMPORTED_LOCATION "${spruce_tile_library}")
+endforeach()
+target_include_directories(CudaTileDialect INTERFACE
+  "${spruce_CUDA_TILE_SOURCE_DIR}/include" "${SPRUCE_CUDA_TILE_BUILD_DIR}/include" ${MLIR_INCLUDE_DIRS})
 target_link_libraries(CudaTileDialect INTERFACE
   MLIRIR MLIRControlFlowInterfaces MLIRFunctionInterfaces
   MLIRInferTypeOpInterface MLIRSideEffectInterfaces MLIRViewLikeInterface)
@@ -17,20 +19,11 @@ if(spruce_CUDA_TILE_ENABLE_TESTING)
   target_compile_definitions(CudaTileDialect INTERFACE TILE_IR_INCLUDE_TESTS=1)
 endif()
 
-foreach(component IN ITEMS CudaTileBytecodeCommon CudaTileBytecodeWriter)
-  unset(spruce_tile_library CACHE)
-  find_library(spruce_tile_library ${component} REQUIRED
-    PATHS "${SPRUCE_CUDA_TILE_BUILD_DIR}/lib" NO_DEFAULT_PATH)
-  add_library(${component} UNKNOWN IMPORTED GLOBAL)
-  set_target_properties(${component} PROPERTIES IMPORTED_LOCATION "${spruce_tile_library}")
-endforeach()
 target_link_libraries(CudaTileBytecodeWriter INTERFACE CudaTileBytecodeCommon)
 target_link_libraries(CudaTileBytecodeCommon INTERFACE CudaTileDialect)
 
-set(TACO_PROJECT_DIR "${PROJECT_SOURCE_DIR}/third_party/taco")
-
-set(TACO_SRC_DIR "${TACO_PROJECT_DIR}/src")
-set(TACO_INCLUDE_DIR "${TACO_PROJECT_DIR}/include")
+set(TACO_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/taco/src")
+set(TACO_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/taco/include")
 add_subdirectory("${TACO_SRC_DIR}" taco EXCLUDE_FROM_ALL)
 target_include_directories(taco SYSTEM PUBLIC "${TACO_INCLUDE_DIR}")
 target_link_libraries(taco PRIVATE ${CMAKE_DL_LIBS})
