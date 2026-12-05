@@ -1,7 +1,7 @@
 #include "spruce/Kernel.h"
 #include "spruce/Analyses/SparsityAnalysis.h"
 #include "spruce/CUDA.h"
-#include "spruce/CodegenPTX.h"
+#include "spruce/CodegenTiles.h"
 
 #include "llvm/ADT/ScopeExit.h"
 
@@ -80,7 +80,7 @@ Timing Kernel::compile() {
 
   const int m = out.getSizes()[0];
   const int n = out.getSizes()[1];
-  auto cg = CodegenPTX(m, n, ins[0].getSizes()[1]);
+  auto cg = CodegenTiles(m, n, ins[0].getSizes()[1]);
   auto bc = cg.emitBytecode();
   t.tick("codegen-device");
 

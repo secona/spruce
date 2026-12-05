@@ -1,4 +1,4 @@
-#include "spruce/CodegenPTX.h"
+#include "spruce/CodegenTiles.h"
 
 #include "cuda_tile/Bytecode/Writer/BytecodeWriter.h"
 #include "cuda_tile/Dialect/CudaTile/IR/Dialect.h"
@@ -17,7 +17,7 @@ using namespace mlir;
 
 constexpr int tileM = 16, tileN = 8, tileK = 8;
 
-ct::MakePartitionViewOp CodegenPTX::partition(Location loc, Value ptr,
+ct::MakePartitionViewOp CodegenTiles::partition(Location loc, Value ptr,
                                               ArrayRef<int64_t> shape,
                                               ArrayRef<int64_t> strides,
                                               ArrayRef<int32_t> tileShape) {
@@ -33,12 +33,12 @@ ct::MakePartitionViewOp CodegenPTX::partition(Location loc, Value ptr,
   return ct::MakePartitionViewOp::create(b, loc, type, view);
 }
 
-CodegenPTX::CodegenPTX(int m, int n, int k, CodegenDeviceOptions opt)
+CodegenTiles::CodegenTiles(int m, int n, int k, CodegenDeviceOptions opt)
     : szM(m), szN(n), szK(k), b(&context) {
   context.getOrLoadDialect<ct::CudaTileDialect>();
 }
 
-std::string CodegenPTX::emitBytecode() {
+std::string CodegenTiles::emitBytecode() {
   auto loc = b.getUnknownLoc();
   mlir::OwningOpRef<ct::ModuleOp> module(
       ct::ModuleOp::create(b, loc, moduleName));
@@ -68,7 +68,7 @@ std::string CodegenPTX::emitBytecode() {
   return bytes;
 }
 
-void CodegenPTX::buildMatmul(Location loc, Block *args) {
+void CodegenTiles::buildMatmul(Location loc, Block *args) {
   auto index = [&](int64_t value) {
     auto type = ct::TileType::get({}, b.getI64Type());
     auto attr = DenseIntElementsAttr::get(type, value);
@@ -128,6 +128,6 @@ void CodegenPTX::buildMatmul(Location loc, Block *args) {
   b.setInsertionPointAfter(tiles);
 }
 
-std::size_t CodegenPTX::getOutputBytesize() { return szM * szN * sizeof(__half); }
+std::size_t CodegenTiles::getOutputBytesize() { return szM * szN * sizeof(__half); }
 
 } // namespace spruce

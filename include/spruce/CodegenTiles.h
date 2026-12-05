@@ -20,7 +20,7 @@ struct CodegenDeviceOptions {
   std::string ptx = "+ptx71";
 };
 
-class CodegenPTX {
+class CodegenTiles {
   mlir::MLIRContext context;
   mlir::OpBuilder b;
 
@@ -35,7 +35,7 @@ class CodegenPTX {
   void buildMatmul(mlir::Location loc, mlir::Block *args);
 
 public:
-  CodegenPTX(int m, int n, int k, CodegenDeviceOptions opt = {});
+  CodegenTiles(int m, int n, int k, CodegenDeviceOptions opt = {});
 
   inline static const std::string entryName = "add";
   inline static const std::string moduleName = "spruce_device";
