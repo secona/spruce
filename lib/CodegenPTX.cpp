@@ -41,7 +41,7 @@ CodegenPTX::CodegenPTX(int m, int n, int k, CodegenDeviceOptions opt)
 std::string CodegenPTX::emitBytecode() {
   auto loc = b.getUnknownLoc();
   mlir::OwningOpRef<ct::ModuleOp> module(
-      ct::ModuleOp::create(b, loc, "spruce_device"));
+      ct::ModuleOp::create(b, loc, moduleName));
 
   b.setInsertionPointToStart(&module->getBody().front());
 
@@ -75,16 +75,20 @@ void CodegenPTX::buildMatmul(Location loc, Block *args) {
     return ct::ConstantOp::create(b, loc, attr);
   };
 
-  auto zero = index(0), one = index(1);
   int64_t cols = llvm::divideCeil(szN, tileN);
+  int64_t rows = llvm::divideCeil(szM, tileM);
+
+  auto zero = index(0);
+  auto one = index(1);
   auto tileCols = index(cols);
-  auto count = index(cols * llvm::divideCeil(szM, tileM));
+  auto count = index(cols * rows);
+
   auto c = partition(loc, args->getArgument(2), {szM, szN}, {szN, 1}, {tileM, tileN});
   auto accType = ct::TileType::get({tileM, tileN}, b.getF16Type());
-  Value initial = ct::ConstantOp::create(
-      b, loc,
-      DenseFPElementsAttr::get(accType,
-                               b.getFloatAttr(b.getF16Type(), 0).getValue()));
+
+  auto attr = DenseFPElementsAttr::get(
+      accType, b.getFloatAttr(b.getF16Type(), 0).getValue());
+  Value initial = ct::ConstantOp::create(b, loc, attr);
 
   auto tiles = ct::ForOp::create(b, loc, zero, count, one);
   b.setInsertionPointToStart(tiles.getBody());

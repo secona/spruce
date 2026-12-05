@@ -38,6 +38,7 @@ public:
   CodegenPTX(int m, int n, int k, CodegenDeviceOptions opt = {});
 
   inline static const std::string entryName = "add";
+  inline static const std::string moduleName = "spruce_device";
 
   std::string emitBytecode();
 
