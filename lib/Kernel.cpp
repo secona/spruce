@@ -6,29 +6,8 @@
 
 #include <cuda.h>
 #include <cuda_fp16.h>
-#include <utility>
 
 namespace spruce {
-
-static void uploadMatrix(const Tensor &matrix, bool columnMajor,
-                         CUdeviceptr &devicePtr) {
-  const size_t rows = matrix.getSizes()[0];
-  const size_t cols = matrix.getSizes()[1];
-  std::vector<__half> values(rows * cols, __float2half(0.0f));
-
-  if (values.empty())
-    return;
-
-  for (const auto &[coord, value] : matrix.getData()) {
-    size_t index =
-        columnMajor ? coord[1] * rows + coord[0] : coord[0] * cols + coord[1];
-    values[index] = __float2half(value);
-  }
-
-  const size_t bytes = values.size() * sizeof(__half);
-  CHECK_CUDA(cuMemAlloc(&devicePtr, bytes));
-  CHECK_CUDA(cuMemcpyHtoD(devicePtr, values.data(), bytes));
-}
 
 // -----------------------------------------------------------------------------
 // Kernel
@@ -103,8 +82,17 @@ Timing Kernel::run() {
         cuMemFree(dB);
     });
 
-    uploadMatrix(ins[0], /*columnMajor=*/false, dA);
-    uploadMatrix(ins[1], /*columnMajor=*/true, dB);
+    auto uploadMatrix = [](const Tensor &matrix, bool colMajor,
+                           CUdeviceptr &devicePtr) {
+      std::vector<__half> values = matrix.densifyHalfPrecision(colMajor);
+
+      const size_t bytes = values.size() * sizeof(__half);
+      CHECK_CUDA(cuMemAlloc(&devicePtr, bytes));
+      CHECK_CUDA(cuMemcpyHtoD(devicePtr, values.data(), bytes));
+    };
+
+    uploadMatrix(ins[0], /*colMajor=*/false, dA);
+    uploadMatrix(ins[1], /*colMajor=*/true, dB);
 
     t.tick("upload");
 

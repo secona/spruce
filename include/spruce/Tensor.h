@@ -3,6 +3,7 @@
 #include "taco/tensor.h"
 #include "llvm/ADT/StringRef.h"
 
+#include <cuda_fp16.h>
 #include <vector>
 
 namespace spruce {
@@ -23,6 +24,9 @@ public:
 
   /// Get the underlying TACO tensor.
   const taco::Tensor<float> &getData() const { return data; }
+
+  /// Densify the sparse tensor into a dense tensor with half precision.
+  std::vector<__half> densifyHalfPrecision(bool colMajor) const;
 
 private:
   std::string name;
