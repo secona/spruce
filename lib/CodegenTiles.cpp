@@ -33,8 +33,8 @@ ct::MakePartitionViewOp CodegenTiles::partition(Location loc, Value ptr,
   return ct::MakePartitionViewOp::create(b, loc, type, view);
 }
 
-CodegenTiles::CodegenTiles(int m, int n, int k, CodegenDeviceOptions opt)
-    : szM(m), szN(n), szK(k), b(&context) {
+CodegenTiles::CodegenTiles(const Einsum &einsum, CodegenDeviceOptions opt)
+    : einsum(einsum), b(&context) {
   context.getOrLoadDialect<ct::CudaTileDialect>();
 }
 
@@ -69,6 +69,10 @@ std::string CodegenTiles::emitBytecode() {
 }
 
 void CodegenTiles::buildMatmul(Location loc, Block *args) {
+  auto szM = einsum.insSizes[0][0];
+  auto szN = einsum.insSizes[1][1];
+  auto szK = einsum.insSizes[0][1];
+
   auto index = [&](int64_t value) {
     auto type = ct::TileType::get({}, b.getI64Type());
     auto attr = DenseIntElementsAttr::get(type, value);
@@ -128,6 +132,11 @@ void CodegenTiles::buildMatmul(Location loc, Block *args) {
   b.setInsertionPointAfter(tiles);
 }
 
-std::size_t CodegenTiles::getOutputBytesize() { return szM * szN * sizeof(__half); }
+std::size_t CodegenTiles::getOutputBytesize() {
+  std::size_t size = sizeof(__half);
+  for (auto sz : einsum.outSizes)
+    size *= sz;
+  return size;
+}
 
 } // namespace spruce

@@ -3,6 +3,7 @@
 #include "cuda_tile/Dialect/CudaTile/IR/Ops.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/MLIRContext.h"
+#include "spruce/Einsum.h"
 
 #include <cstddef>
 #include <string>
@@ -24,8 +25,7 @@ class CodegenTiles {
   mlir::MLIRContext context;
   mlir::OpBuilder b;
 
-  /// Matrix sizes, NOT tile sizes.
-  int szM, szN, szK;
+  const Einsum &einsum;
 
   ct::MakePartitionViewOp partition(mlir::Location loc, mlir::Value ptr,
                                     llvm::ArrayRef<int64_t> shape,
@@ -35,7 +35,7 @@ class CodegenTiles {
   void buildMatmul(mlir::Location loc, mlir::Block *args);
 
 public:
-  CodegenTiles(int m, int n, int k, CodegenDeviceOptions opt = {});
+  CodegenTiles(const Einsum &einsum, CodegenDeviceOptions opt = {});
 
   inline static const std::string entryName = "add";
   inline static const std::string moduleName = "spruce_device";

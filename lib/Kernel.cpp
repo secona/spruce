@@ -37,14 +37,11 @@ Kernel::~Kernel() {
 Timing Kernel::compile() {
   Timing t(3);
 
-  const auto &a = ins[0].getSizes();
-  const auto &b = ins[1].getSizes();
-
   // ---------------------------------------------------------------------------
   // JIT Compilation
   // ---------------------------------------------------------------------------
 
-  CodegenTiles cg(a[0], b[1], a[1]);
+  CodegenTiles cg(einsum);
   auto bc = cg.emitBytecode();
   t.tick("codegen-device");
 
@@ -66,8 +63,8 @@ Timing Kernel::compile() {
 Timing Kernel::run() {
   Timing t(3);
 
-  const size_t m = ins[0].getSizes()[0];
-  const size_t n = ins[1].getSizes()[1];
+  const size_t m = einsum.outSizes[0];
+  const size_t n = einsum.outSizes[1];
 
   {
     CurrentContextGuard current(context);
