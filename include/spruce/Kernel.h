@@ -5,7 +5,6 @@
 #include "spruce/Timing.h"
 
 #include <cuda.h>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -15,7 +14,6 @@ class Kernel {
   std::string einsum;
   std::vector<Tensor> ins;
 
-  std::unique_ptr<llvm::orc::LLJIT> jit;
   CodegenHost::LaunchFn launch = nullptr;
 
   CUdevice device{};
@@ -26,6 +24,9 @@ class Kernel {
 
 public:
   Kernel(std::string einsum, std::vector<Tensor> ins);
+  Kernel(const Kernel &) = delete;
+  Kernel &operator=(const Kernel &) = delete;
+
   ~Kernel();
 
   /// Compiles and loads the device kernel.

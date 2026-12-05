@@ -1,5 +1,4 @@
 #include "spruce/Kernel.h"
-#include "spruce/Analyses/SparsityAnalysis.h"
 #include "spruce/CUDA.h"
 #include "spruce/CodegenTiles.h"
 
@@ -59,28 +58,14 @@ Kernel::~Kernel() {
 Timing Kernel::compile() {
   Timing t(3);
 
-  // ---------------------------------------------------------------------------
-  // SPA Analysis
-  // ---------------------------------------------------------------------------
-
-  Tensor out = runSparsityPropagation(einsum, ins);
-
-  t.tick("spa");
+  const auto &a = ins[0].getSizes();
+  const auto &b = ins[1].getSizes();
 
   // ---------------------------------------------------------------------------
   // JIT Compilation
   // ---------------------------------------------------------------------------
 
-  // llvm::ExitOnError exitOnError;
-  // jit = exitOnError(llvm::orc::LLJITBuilder().create());
-  // t.tick("create-LLJIT");
-  //
-  // launch = CodegenHost(*jit).emitLaunchFn();
-  // t.tick("codegen-host");
-
-  const int m = out.getSizes()[0];
-  const int n = out.getSizes()[1];
-  auto cg = CodegenTiles(m, n, ins[0].getSizes()[1]);
+  CodegenTiles cg(a[0], b[1], a[1]);
   auto bc = cg.emitBytecode();
   t.tick("codegen-device");
 
@@ -122,10 +107,6 @@ Timing Kernel::run() {
     uploadMatrix(ins[1], /*columnMajor=*/true, dB);
 
     t.tick("upload");
-
-    // CHECK_CUDA(static_cast<CUresult>(launch(
-    //     reinterpret_cast<void *>(&cuLaunchKernel), function, 2, 3, output)));
-    // CHECK_CUDA(cuStreamSynchronize(nullptr));
 
     void *args[] = {&dA, &dB, &output};
     CHECK_CUDA(cuLaunchKernel(function, // function

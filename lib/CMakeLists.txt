@@ -6,7 +6,6 @@ add_library(Spruce
   Spruce.cpp
   Tensor.cpp
   Timing.cpp
-  Analyses/SparsityAnalysis.cpp
 )
 target_include_directories(Spruce PUBLIC
   "${PROJECT_SOURCE_DIR}/include"
@@ -20,6 +19,6 @@ else()
     OrcJIT native NVPTX)
 endif()
 target_link_libraries(Spruce
-  PUBLIC adlet CUDA::toolkit CudaTileDialect
+  PUBLIC taco CUDA::toolkit CudaTileDialect
   PRIVATE CUDA::cuda_driver CudaTileBytecodeWriter ${spruce_llvm_libraries}
 )
