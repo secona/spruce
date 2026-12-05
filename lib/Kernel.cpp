@@ -80,7 +80,8 @@ Timing Kernel::compile() {
 
   const int m = out.getSizes()[0];
   const int n = out.getSizes()[1];
-  auto bc = CodegenPTX().emitBytecode(m, n, ins[0].getSizes()[1]);
+  auto cg = CodegenPTX(m, n, ins[0].getSizes()[1]);
+  auto bc = cg.emitBytecode();
   t.tick("codegen-device");
 
   // ---------------------------------------------------------------------------
@@ -91,8 +92,8 @@ Timing Kernel::compile() {
     CurrentContextGuard current(context);
 
     CHECK_CUDA(cuModuleLoadData(&module, bc.data()));
-    CHECK_CUDA(cuModuleGetFunction(&function, module, "add"));
-    CHECK_CUDA(cuMemAlloc(&output, m * n * sizeof(__half)));
+    CHECK_CUDA(cuModuleGetFunction(&function, module, cg.entryName.c_str()));
+    CHECK_CUDA(cuMemAlloc(&output, cg.getOutputBytesize()));
   }
 
   return t;

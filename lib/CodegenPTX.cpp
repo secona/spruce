@@ -8,6 +8,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <cuda_fp16.h>
 #include <stdexcept>
 
 namespace spruce {
@@ -32,11 +33,12 @@ ct::MakePartitionViewOp CodegenPTX::partition(Location loc, Value ptr,
   return ct::MakePartitionViewOp::create(b, loc, type, view);
 }
 
-CodegenPTX::CodegenPTX(CodegenDeviceOptions opt) : b(&context) {
+CodegenPTX::CodegenPTX(int m, int n, int k, CodegenDeviceOptions opt)
+    : szM(m), szN(n), szK(k), b(&context) {
   context.getOrLoadDialect<ct::CudaTileDialect>();
 }
 
-std::string CodegenPTX::emitBytecode(int m, int n, int k) {
+std::string CodegenPTX::emitBytecode() {
   auto loc = b.getUnknownLoc();
   mlir::OwningOpRef<ct::ModuleOp> module(
       ct::ModuleOp::create(b, loc, "spruce_device"));
@@ -45,14 +47,14 @@ std::string CodegenPTX::emitBytecode(int m, int n, int k) {
 
   auto ptrT = ct::TileType::get({}, ct::PointerType::get(b.getF16Type()));
   auto fnT = b.getFunctionType({ptrT, ptrT, ptrT}, {});
-  auto entry = ct::EntryOp::create(b, loc, "add", fnT,
+  auto entry = ct::EntryOp::create(b, loc, entryName, fnT,
                                    /*arg_attrs=*/nullptr, /*res_attrs=*/nullptr,
                                    /*optimization_hints=*/nullptr);
 
   auto *args = entry.addEntryBlock();
   b.setInsertionPointToStart(args);
 
-  buildMatmul(loc, args, m, n, k);
+  buildMatmul(loc, args);
   ct::ReturnOp::create(b, loc);
 
   module->print(llvm::outs());
@@ -66,7 +68,7 @@ std::string CodegenPTX::emitBytecode(int m, int n, int k) {
   return bytes;
 }
 
-void CodegenPTX::buildMatmul(Location loc, Block *args, int m, int n, int k) {
+void CodegenPTX::buildMatmul(Location loc, Block *args) {
   auto index = [&](int64_t value) {
     auto type = ct::TileType::get({}, b.getI64Type());
     auto attr = DenseIntElementsAttr::get(type, value);
@@ -74,10 +76,10 @@ void CodegenPTX::buildMatmul(Location loc, Block *args, int m, int n, int k) {
   };
 
   auto zero = index(0), one = index(1);
-  int64_t cols = llvm::divideCeil(n, tileN);
+  int64_t cols = llvm::divideCeil(szN, tileN);
   auto tileCols = index(cols);
-  auto count = index(cols * llvm::divideCeil(m, tileM));
-  auto c = partition(loc, args->getArgument(2), {m, n}, {n, 1}, {tileM, tileN});
+  auto count = index(cols * llvm::divideCeil(szM, tileM));
+  auto c = partition(loc, args->getArgument(2), {szM, szN}, {szN, 1}, {tileM, tileN});
   auto accType = ct::TileType::get({tileM, tileN}, b.getF16Type());
   Value initial = ct::ConstantOp::create(
       b, loc,
@@ -93,13 +95,13 @@ void CodegenPTX::buildMatmul(Location loc, Block *args, int m, int n, int k) {
       ct::RemIOp::create(b, loc, id, tileCols, ct::Signedness::Unsigned);
   Value result = initial;
   constexpr auto weak = ct::MemoryOrderingSemantics::WEAK;
-  if (k) {
+  if (szK) {
     auto a =
-        partition(loc, args->getArgument(0), {m, k}, {k, 1}, {tileM, tileK});
+        partition(loc, args->getArgument(0), {szM, szK}, {szK, 1}, {tileM, tileK});
     auto rhs =
-        partition(loc, args->getArgument(1), {k, n}, {1, k}, {tileK, tileN});
+        partition(loc, args->getArgument(1), {szK, szN}, {1, szK}, {tileK, tileN});
     auto reduce =
-        ct::ForOp::create(b, loc, zero, index(llvm::divideCeil(k, tileK)), one,
+        ct::ForOp::create(b, loc, zero, index(llvm::divideCeil(szK, tileK)), one,
                           ValueRange{initial});
     b.setInsertionPointToStart(reduce.getBody());
     Value p = reduce.getInductionVar();
@@ -121,5 +123,7 @@ void CodegenPTX::buildMatmul(Location loc, Block *args, int m, int n, int k) {
                              ValueRange{row, col}, Value{}, nullptr);
   b.setInsertionPointAfter(tiles);
 }
+
+std::size_t CodegenPTX::getOutputBytesize() { return szM * szN * sizeof(__half); }
 
 } // namespace spruce

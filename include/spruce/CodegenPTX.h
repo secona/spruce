@@ -4,6 +4,7 @@
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/MLIRContext.h"
 
+#include <cstddef>
 #include <string>
 
 namespace spruce {
@@ -23,17 +24,24 @@ class CodegenPTX {
   mlir::MLIRContext context;
   mlir::OpBuilder b;
 
+  /// Matrix sizes, NOT tile sizes.
+  int szM, szN, szK;
+
   ct::MakePartitionViewOp partition(mlir::Location loc, mlir::Value ptr,
                                     llvm::ArrayRef<int64_t> shape,
                                     llvm::ArrayRef<int64_t> strides,
                                     llvm::ArrayRef<int32_t> tileShape);
 
-  void buildMatmul(mlir::Location loc, mlir::Block *args, int m, int n, int k);
+  void buildMatmul(mlir::Location loc, mlir::Block *args);
 
 public:
-  CodegenPTX(CodegenDeviceOptions opt = {});
+  CodegenPTX(int m, int n, int k, CodegenDeviceOptions opt = {});
 
-  std::string emitBytecode(int m = 16, int n = 8, int k = 8);
+  inline static const std::string entryName = "add";
+
+  std::string emitBytecode();
+
+  std::size_t getOutputBytesize();
 };
 
 } // namespace spruce
