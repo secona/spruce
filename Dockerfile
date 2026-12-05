@@ -31,7 +31,7 @@ RUN cmake \
         -DLLVM_ENABLE_PROJECTS=mlir \
         -DLLVM_ENABLE_EH=ON \
         -DLLVM_ENABLE_RTTI=ON \
-        -DLLVM_TARGETS_TO_BUILD='X86;NVPTX' \
+        -DLLVM_TARGETS_TO_BUILD=X86 \
     && cmake \
         --build /tmp/build \
         --parallel "${BUILD_JOBS:-$(nproc)}" \
@@ -56,7 +56,7 @@ RUN git clone --depth 1 --branch v13.3.3 \
     && cmake \
         --build /src/cuda-tile/build \
         --parallel "${BUILD_JOBS:-$(nproc)}" \
-        --target CudaTileDialect
+        --target CudaTileBytecodeWriter
 
 # ------------------------------------------------------------------------------
 # Prepare Spruce source

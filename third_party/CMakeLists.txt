@@ -17,6 +17,16 @@ if(spruce_CUDA_TILE_ENABLE_TESTING)
   target_compile_definitions(CudaTileDialect INTERFACE TILE_IR_INCLUDE_TESTS=1)
 endif()
 
+foreach(component IN ITEMS CudaTileBytecodeCommon CudaTileBytecodeWriter)
+  unset(spruce_tile_library CACHE)
+  find_library(spruce_tile_library ${component} REQUIRED
+    PATHS "${SPRUCE_CUDA_TILE_BUILD_DIR}/lib" NO_DEFAULT_PATH)
+  add_library(${component} UNKNOWN IMPORTED GLOBAL)
+  set_target_properties(${component} PROPERTIES IMPORTED_LOCATION "${spruce_tile_library}")
+endforeach()
+target_link_libraries(CudaTileBytecodeWriter INTERFACE CudaTileBytecodeCommon)
+target_link_libraries(CudaTileBytecodeCommon INTERFACE CudaTileDialect)
+
 set(ADLET_SOURCE_DIR "${PROJECT_SOURCE_DIR}/third_party/adlet")
 set(TACO_PROJECT_DIR "${PROJECT_SOURCE_DIR}/third_party/taco")
 

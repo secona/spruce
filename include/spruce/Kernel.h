@@ -17,7 +17,6 @@ class Kernel {
 
   std::unique_ptr<llvm::orc::LLJIT> jit;
   CodegenHost::LaunchFn launch = nullptr;
-  std::string ptx;
 
   CUdevice device{};
   CUcontext context = nullptr;
@@ -29,9 +28,9 @@ public:
   Kernel(std::string einsum, std::vector<Tensor> ins);
   ~Kernel();
 
-  /// Generates the host launcher and device PTX.
+  /// Compiles and loads the device kernel.
   Timing compile();
-  /// Loads the compiled kernel onto the GPU on its first run.
+  /// Launches the compiled kernel.
   Timing run();
 };
 

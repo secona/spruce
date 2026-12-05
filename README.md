@@ -1,10 +1,10 @@
 # Spruce
 
 Spruce is an attempt to improve sparse tensor compilation using NVIDIA Tensor
-Cores. It uses Adlet for sparsity propagation and LLVM to generate PTX.
+Cores. It uses Adlet for sparsity propagation and CUDA Tile IR to generate GPU kernels.
 
 The main focus of Spruce is the `f16` type with static matrix sizes and `sm_86`
-compute capability, which should work for newer GPUs.
+compute capability. The CUDA driver must support Tile IR JIT for the target GPU.
 
 ## How to Build
 
@@ -16,4 +16,6 @@ cmake -S . -B build -G Ninja \
 cmake --build build
 ```
 
-Adjust `LLVM_DIR` as needed.
+Build the `CudaTileBytecodeWriter` target in a compatible NVIDIA cuda-tile
+checkout against the same LLVM and MLIR build. Spruce looks for it in
+`../cuda-tile/build`. Set `SPRUCE_CUDA_TILE_BUILD_DIR` to override that path.

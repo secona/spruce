@@ -4,14 +4,9 @@
 #include "spruce/CodegenPTX.h"
 
 #include "llvm/ADT/ScopeExit.h"
-#include "llvm/ExecutionEngine/Orc/LLJIT.h"
-#include "llvm/Support/Error.h"
 
-#include <cstdint>
 #include <cuda.h>
 #include <cuda_fp16.h>
-#include <iostream>
-#include <memory>
 #include <utility>
 
 namespace spruce {
@@ -85,17 +80,17 @@ Timing Kernel::compile() {
 
   const int m = out.getSizes()[0];
   const int n = out.getSizes()[1];
-  ptx = CodegenPTX().emitPTX(m, n, ins[0].getSizes()[1]);
+  auto bc = CodegenPTX().emitBytecode(m, n, ins[0].getSizes()[1]);
   t.tick("codegen-device");
 
   // ---------------------------------------------------------------------------
-  // Loads the generated PTX to the module
+  // Loads the generated CUDA Tile bytecode to the module
   // ---------------------------------------------------------------------------
 
   {
     CurrentContextGuard current(context);
 
-    CHECK_CUDA(cuModuleLoadData(&module, ptx.c_str()));
+    CHECK_CUDA(cuModuleLoadData(&module, bc.data()));
     CHECK_CUDA(cuModuleGetFunction(&function, module, "add"));
     CHECK_CUDA(cuMemAlloc(&output, m * n * sizeof(__half)));
   }
@@ -132,13 +127,20 @@ Timing Kernel::run() {
     // CHECK_CUDA(cuStreamSynchronize(nullptr));
 
     void *args[] = {&dA, &dB, &output};
-    CHECK_CUDA(cuLaunchKernel(function, 1, 1, 1, 32, 1, 1,
-                              0, nullptr, args, nullptr));
+    CHECK_CUDA(cuLaunchKernel(function, // function
+                              1, 1, 1,  // grid dims
+                              1, 1, 1,  // block dims: unused, must be (1, 1, 1)
+                              0,       // shared memory bytes: unused, must be 0
+                              nullptr, // cuda stream
+                              args,    // kernel arguments
+                              nullptr  // extra params
+                              ));
     CHECK_CUDA(cuStreamSynchronize(nullptr));
 
     t.tick("launch");
 
-    CHECK_CUDA(cuMemcpyDtoH(c.data(), output, c.size() * sizeof(__half)));
+    if (!c.empty())
+      CHECK_CUDA(cuMemcpyDtoH(c.data(), output, c.size() * sizeof(__half)));
     t.tick("memcpy");
   }
 

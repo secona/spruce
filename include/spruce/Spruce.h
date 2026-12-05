@@ -9,7 +9,7 @@
 
 namespace spruce {
 
-/// Initializes LLVM for host and device code generation.
+/// Initializes LLVM for host code generation.
 void init();
 
 } // namespace spruce
