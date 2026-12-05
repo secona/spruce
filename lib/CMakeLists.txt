@@ -2,6 +2,7 @@ add_library(Spruce
   CodegenHost.cpp
   CodegenPTX.cpp
   CodegenTiles.cpp
+  Einsum.cpp
   Kernel.cpp
   Spruce.cpp
   Tensor.cpp
