@@ -31,7 +31,7 @@ RUN cmake \
         -DLLVM_ENABLE_PROJECTS=mlir \
         -DLLVM_ENABLE_EH=ON \
         -DLLVM_ENABLE_RTTI=ON \
-        -DLLVM_TARGETS_TO_BUILD=X86 \
+        -DLLVM_TARGETS_TO_BUILD='X86;NVPTX' \
     && cmake \
         --build /tmp/build \
         --parallel "${BUILD_JOBS:-$(nproc)}" \

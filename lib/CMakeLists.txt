@@ -1,5 +1,6 @@
 add_library(Spruce
   CodegenHost.cpp
+  CodegenPTX.cpp
   CodegenTiles.cpp
   Kernel.cpp
   Spruce.cpp
@@ -16,7 +17,7 @@ if(LLVM_LINK_LLVM_DYLIB)
   set(spruce_llvm_libraries LLVM)
 else()
   llvm_map_components_to_libnames(spruce_llvm_libraries
-    OrcJIT native)
+    OrcJIT native NVPTX)
 endif()
 target_link_libraries(Spruce
   PUBLIC adlet CUDA::toolkit CudaTileDialect
