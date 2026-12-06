@@ -64,7 +64,7 @@ void testMatmul() {
   Einsum einsum("ij,jk->ik", {A, B});
 
   std::vector<__half> A_data = A.densifyHalfPrecision(false);
-  std::vector<__half> B_data = B.densifyHalfPrecision(false);
+  std::vector<__half> B_data = B.densifyHalfPrecision(true);
 
   auto result = runKernel(einsum, A_data, B_data);
   assert((result == std::vector<__half>{4, 6, 3, 10, 12, 5, 16, 18, 7}));
