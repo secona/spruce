@@ -3,6 +3,8 @@ add_library(Spruce
   CodegenTiles.cpp
   Einsum.cpp
   Kernel.cpp
+  SparsityPropagation.cpp
+  TileTransfer.cpp
   Spruce.cpp
   Tensor.cpp
   Timing.cpp
@@ -19,5 +21,5 @@ else()
 endif()
 target_link_libraries(Spruce
   PUBLIC taco CUDA::toolkit CudaTileDialect
-  PRIVATE CUDA::cuda_driver CudaTileBytecodeWriter ${spruce_llvm_libraries}
+  PRIVATE spruce_adlet CUDA::cuda_driver CudaTileBytecodeWriter ${spruce_llvm_libraries}
 )

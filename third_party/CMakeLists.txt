@@ -27,3 +27,13 @@ set(TACO_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/taco/include")
 add_subdirectory("${TACO_SRC_DIR}" taco EXCLUDE_FROM_ALL)
 target_include_directories(taco SYSTEM PUBLIC "${TACO_INCLUDE_DIR}")
 target_link_libraries(taco PRIVATE ${CMAKE_DL_LIBS})
+
+add_library(spruce_adlet
+  adlet/src/graph.cpp
+  adlet/src/node.cpp
+  adlet/src/tensor.cpp
+  adlet/src/utils.cpp
+)
+target_include_directories(spruce_adlet SYSTEM INTERFACE
+  "${CMAKE_CURRENT_SOURCE_DIR}/adlet/include")
+target_link_libraries(spruce_adlet PRIVATE taco)
