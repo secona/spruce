@@ -28,6 +28,8 @@ public:
   /// Densify the sparse tensor into a dense tensor with half precision.
   std::vector<__half> densifyHalfPrecision(bool colMajor) const;
 
+  bool operator==(const Tensor &other) const;
+
 private:
   std::string name;
   taco::Tensor<float> data;

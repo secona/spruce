@@ -37,4 +37,29 @@ std::vector<__half> Tensor::densifyHalfPrecision(bool colMajor) const {
   return values;
 }
 
+bool Tensor::operator==(const Tensor &other) const {
+  if (getSizes() != other.getSizes())
+    return false;
+
+  auto lhs = data.begin();
+  auto rhs = other.data.begin();
+  const auto lhsEnd = data.end();
+  const auto rhsEnd = other.data.end();
+
+  while (true) {
+    while (lhs != lhsEnd && lhs->second == 0.0f)
+      ++lhs;
+    while (rhs != rhsEnd && rhs->second == 0.0f)
+      ++rhs;
+
+    if (lhs == lhsEnd || rhs == rhsEnd)
+      return lhs == lhsEnd && rhs == rhsEnd;
+    if (*lhs != *rhs)
+      return false;
+
+    ++lhs;
+    ++rhs;
+  }
+}
+
 } // namespace spruce
