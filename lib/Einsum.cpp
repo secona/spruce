@@ -1,5 +1,6 @@
 #include "spruce/Einsum.h"
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 
 #include <map>
@@ -22,7 +23,6 @@ Einsum::Einsum(std::string expression, std::vector<Tensor> inputs)
     throw std::invalid_argument(
         "einsum operand count differs from input count");
 
-  std::map<char, int> extents;
   for (size_t i = 0; i < inputs.size(); ++i) {
     auto labels = operands[i].trim();
     const auto &shape = inputs[i].getSizes();

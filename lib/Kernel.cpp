@@ -45,6 +45,8 @@ Timing Kernel::compile() {
   auto bc = cg.emitBytecode();
   t.tick("codegen-device");
 
+  cg.printTileIR();
+
   // ---------------------------------------------------------------------------
   // Loads the generated CUDA Tile bytecode to the module
   // ---------------------------------------------------------------------------
