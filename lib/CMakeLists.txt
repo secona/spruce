@@ -1,5 +1,4 @@
 add_library(Spruce
-  CodegenHost.cpp
   CodegenPTX.cpp
   CodegenTiles.cpp
   Einsum.cpp

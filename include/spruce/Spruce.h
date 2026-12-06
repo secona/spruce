@@ -1,7 +1,6 @@
 #pragma once
 
 #include "spruce/CUDA.h"
-#include "spruce/CodegenHost.h"
 #include "spruce/CodegenPTX.h"
 #include "spruce/CodegenTiles.h"
 #include "spruce/Einsum.h"

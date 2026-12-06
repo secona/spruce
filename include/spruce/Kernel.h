@@ -1,6 +1,5 @@
 #pragma once
 
-#include "spruce/CodegenHost.h"
 #include "spruce/Einsum.h"
 #include "spruce/Tensor.h"
 #include "spruce/Timing.h"
@@ -14,8 +13,6 @@ namespace spruce {
 class Kernel {
   Einsum einsum;
   std::vector<Tensor> ins;
-
-  CodegenHost::LaunchFn launch = nullptr;
 
   CUdevice device{};
   CUcontext context = nullptr;
