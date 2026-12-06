@@ -16,6 +16,11 @@ int main() {
   spruce::Timing t = kernel.compile();
   t.print();
 
+  auto bytes = kernel.getDeviceMemory();
+  std::cout << "device bytes input=" << bytes.inputBytes
+            << " output=" << bytes.outputBytes
+            << " schedule=" << bytes.metadataBytes << '\n';
+
   spruce::Timing::Aggregator aggregator;
   aggregator.iterate(50, [&kernel] { return kernel.run(); });
   aggregator.print();

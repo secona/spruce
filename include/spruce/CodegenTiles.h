@@ -4,8 +4,10 @@
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/MLIRContext.h"
 #include "spruce/Einsum.h"
+#include "spruce/SparsityPropagation.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <mlir/IR/OwningOpRef.h>
 #include <string>
 
@@ -13,13 +15,19 @@ namespace spruce {
 
 namespace ct = mlir::cuda_tile;
 
-struct CodegenDeviceOptions {
-  /// Target triple.
-  std::string triple = "nvptx64-nvidia-cuda";
-  /// Compute capability.
-  std::string cc = "sm_86";
-  /// PTX ISA version.
-  std::string ptx = "+ptx71";
+/// Coordinates and buffer order for a kernel using packed tiles.
+class TileLayout {
+public:
+  TileLayout(const Einsum &einsum, SparsityPropagation spa);
+
+  SparsityPropagation spa;
+  /// Output work offsets, partial edge extents, and contributing input slots.
+  std::vector<int64_t> schedule;
+  /// Offset of the per-tile extents for each partial output axis.
+  llvm::SmallVector<int64_t> edgeOffsets;
+
+  unsigned getGridSize() const;
+  size_t getOutputTileCount() const { return spa.output.getTiles().size(); }
 };
 
 class CodegenTiles {
@@ -28,22 +36,7 @@ class CodegenTiles {
   mlir::OwningOpRef<ct::ModuleOp> module;
 
   const Einsum &einsum;
-
-  /// Partitions tensor into a MakePartitionViewOp.
-  [[nodiscard]] ct::MakePartitionViewOp
-  partition(mlir::Location loc, mlir::Value tensor,
-            llvm::ArrayRef<int64_t> shape, llvm::ArrayRef<int64_t> strides,
-            llvm::ArrayRef<int32_t> tileShape);
-
-  /// Creates a ConstantOp with value of `value`.
-  [[nodiscard]] mlir::Value emitIndex(mlir::Location loc, int64_t value);
-
-  struct TileConfig {
-    char dim;
-    int32_t width;
-  };
-
-  [[nodiscard]] TileConfig selectTileConfig();
+  const TileLayout &layout;
 
   /// Generates a cuda_tile.module op.
   void genModule();
@@ -51,14 +44,13 @@ class CodegenTiles {
   void buildEinsum(mlir::Location loc, mlir::Block *args);
 
 public:
-  CodegenTiles(const Einsum &einsum, CodegenDeviceOptions opt = {});
+  CodegenTiles(const Einsum &einsum, const TileLayout &layout);
 
   inline static const std::string entryName = "add";
   inline static const std::string moduleName = "spruce_device";
 
-  /// One f16 pointer per input in expression order, followed by the output.
-  /// Buffers are dense row-major, except a rank-2 second input is column-major
-  /// to match Kernel::run().
+  /// For a nonempty output, the entry takes packed input pointers in expression
+  /// order, then the packed output and the i64 schedule pointer.
   std::string emitBytecode();
 
   /// Prints the generated CUDA Tile IR into stdout.

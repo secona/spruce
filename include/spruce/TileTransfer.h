@@ -26,6 +26,7 @@ public:
   ~DeviceTiles();
 
   CUdeviceptr getTilePointer(size_t index) const;
+  size_t getBytesize() const { return nElements * sizeof(__half); }
 
   /// Copy data from host to device.
   void upload(llvm::ArrayRef<__half> packed);

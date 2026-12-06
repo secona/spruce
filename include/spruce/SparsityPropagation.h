@@ -15,6 +15,7 @@ using TileCoordinate = llvm::SmallVector<int, 4>;
 
 class TileSelection {
   friend class SparsityPropagation;
+  friend class TileLayout;
 
   /// Dimension shape, NOT tile shape.
   std::vector<int> shape;
@@ -42,6 +43,9 @@ public:
 
   /// Pack whole tiles in grid order, with row-major values and zero padding.
   std::vector<__half> pack(const Tensor &tensor) const;
+
+  /// Restore a row-major tensor with zeros outside the selected tiles.
+  std::vector<__half> unpack(llvm::ArrayRef<__half> packed) const;
 };
 
 /// Structural sparsity for a single einsum on the supplied operand values.

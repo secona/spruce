@@ -1,6 +1,5 @@
 #include "spruce/CUDA.h"
-#include "spruce/CodegenTiles.h"
-#include "llvm/ADT/ScopeExit.h"
+#include "spruce/Kernel.h"
 
 #include <iostream>
 #include <vector>
@@ -9,50 +8,10 @@
 
 using namespace spruce;
 
-static CUdeviceptr upload(const std::vector<__half> &values) {
-  const auto bytes = values.size() * sizeof(__half);
-
-  CUdeviceptr ptr;
-  CHECK_CUDA(cuMemAlloc(&ptr, bytes));
-  CHECK_CUDA(cuMemcpyHtoD(ptr, values.data(), bytes));
-
-  return ptr;
-}
-
-static std::vector<__half> runKernel(const Einsum &einsum,
-                                     const std::vector<__half> &lhs,
-                                     const std::vector<__half> &rhs) {
-  CodegenTiles codegen(einsum);
-  auto bytecode = codegen.emitBytecode();
-
-  CUmodule module;
-  CHECK_CUDA(cuModuleLoadData(&module, bytecode.data()));
-
-  CUfunction function;
-  CHECK_CUDA(cuModuleGetFunction(&function, module, codegen.entryName.c_str()));
-
-  auto a = upload(lhs);
-  auto b = upload(rhs);
-
-  CUdeviceptr output;
-  const auto bytes = codegen.getOutputBytesize();
-  CHECK_CUDA(cuMemAlloc(&output, bytes));
-  CHECK_CUDA(cuMemsetD8(output, 0xff, bytes));
-
-  void *args[] = {&a, &b, &output};
-  CHECK_CUDA(cuLaunchKernel(function, // function
-                            1, 1, 1,  // grid dims
-                            1, 1, 1,  // block dims: unused, must be (1, 1, 1)
-                            0,        // shared memory bytes: unused, must be 0
-                            nullptr,  // cuda stream
-                            args,     // kernel arguments
-                            nullptr   // extra params
-                            ));
-  CHECK_CUDA(cuCtxSynchronize());
-
-  std::vector<__half> result(bytes / sizeof(__half));
-  CHECK_CUDA(cuMemcpyDtoH(result.data(), output, bytes));
-
+static std::vector<__half> runKernel(Kernel &kernel) {
+  kernel.compile();
+  std::vector<__half> result;
+  kernel.run(result);
   return result;
 }
 
@@ -61,12 +20,9 @@ void testMatmul() {
   A.read(TEST_DATA_DIR "/tiles_a.mtx");
   B.read(TEST_DATA_DIR "/tiles_b.mtx");
 
-  Einsum einsum("ij,jk->ik", {A, B});
+  Kernel kernel("ij,jk->ik", {A, B});
+  auto result = runKernel(kernel);
 
-  std::vector<__half> A_data = A.densifyHalfPrecision(false);
-  std::vector<__half> B_data = B.densifyHalfPrecision(true);
-
-  auto result = runKernel(einsum, A_data, B_data);
   assert((result == std::vector<__half>{4, 6, 3, 10, 12, 5, 16, 18, 7}));
 }
 
@@ -74,13 +30,115 @@ void testMatvec() {
   Tensor A("A"), v("v", {2});
   A.read(TEST_DATA_DIR "/tiles_a.mtx");
 
-  Einsum einsum("ij,j->i", {A, v});
+  auto data = v.getData();
+  data.insert({0}, 2.0f);
+  data.insert({1}, -3.0f);
 
-  std::vector<__half> A_data = A.densifyHalfPrecision(false);
-  std::vector<__half> v_data = {2, -3};
+  Kernel kernel("ij, j -> i", {A, v}, {4, {{'i', 2}, {'j', 1}}});
+  auto result = runKernel(kernel);
 
-  auto result = runKernel(einsum, A_data, v_data);
   assert((result == std::vector<__half>{-4, -6, -8}));
+}
+
+void testSparseMatmul() {
+  Tensor A("A", {17, 17}), B("B", {17, 19});
+
+  auto lhs = A.getData();
+  lhs.insert({1, 1}, 2.0f);
+  lhs.insert({16, 9}, 3.0f);
+  lhs.insert({8, 16}, 7.0f); // B has no entries at reduction index 16.
+
+  auto rhs = B.getData();
+  rhs.insert({1, 2}, 4.0f);
+  rhs.insert({9, 18}, -2.0f);
+  rhs.insert({7, 9}, 5.0f); // A has no entries at reduction index 7.
+
+  Kernel kernel("ij,jk->ik", {A, B});
+  auto result = runKernel(kernel);
+
+  std::vector<__half> expected(17 * 19, __float2half(0.0f));
+  expected[1 * 19 + 2] = __float2half(8.0f);
+  expected[16 * 19 + 18] = __float2half(-6.0f);
+  assert(result == expected);
+
+  constexpr size_t tileBytes = 8 * 8 * sizeof(__half);
+  auto bytes = kernel.getDeviceMemory();
+  assert(bytes.inputBytes == 4 * tileBytes);
+  assert(bytes.outputBytes == 2 * tileBytes);
+  assert(bytes.metadataBytes > 0);
+  assert(bytes.inputBytes + bytes.outputBytes + bytes.metadataBytes <
+         (17 * 17 + 2 * 17 * 19) * sizeof(__half));
+}
+
+void testEmptySelection() {
+  Tensor A("A", {8, 8}), B("B", {8, 8});
+  auto lhs = A.getData();
+  lhs.insert({1, 3}, 2.0f);
+  auto rhs = B.getData();
+  rhs.insert({4, 1}, 3.0f);
+
+  Kernel kernel("ij,jk->ik", {A, B});
+  auto result = runKernel(kernel);
+  assert(result == std::vector<__half>(8 * 8, __float2half(0.0f)));
+
+  auto bytes = kernel.getDeviceMemory();
+  assert(bytes.inputBytes == 0 && bytes.outputBytes == 0 &&
+         bytes.metadataBytes == 0);
+}
+
+void testNoMatchingInputTiles() {
+  Tensor A("A", {16, 16}), B("B", {16, 16});
+  auto lhs = A.getData();
+  lhs.insert({0, 0}, 2.0f);
+  lhs.insert({8, 8}, 3.0f);
+  auto rhs = B.getData();
+  rhs.insert({0, 8}, 4.0f);
+  rhs.insert({8, 0}, 5.0f);
+
+  // The axis masks overlap, but no pair of selected tiles has both coordinates
+  // in common.
+  Kernel kernel("ij,ij->", {A, B});
+  auto result = runKernel(kernel);
+  assert((result == std::vector<__half>{0}));
+
+  auto bytes = kernel.getDeviceMemory();
+  assert(bytes.inputBytes == 0 && bytes.outputBytes == 0 &&
+         bytes.metadataBytes == 0);
+}
+
+void testScalarReduction() {
+  Tensor A("A", {2, 2, 9}), s("s", {});
+  auto matrix = A.getData();
+  matrix.insert({0, 0, 8}, 2.0f);
+  matrix.insert({1, 1, 1}, -1.0f);
+  matrix.insert({0, 1, 0}, 20.0f);
+  auto scalar = s.getData();
+  scalar.insert({}, 3.0f);
+
+  Kernel kernel("iij,->", {A, s});
+  auto result = runKernel(kernel);
+  assert((result == std::vector<__half>{3}));
+}
+
+void testRecompile() {
+  Tensor v("v", {17});
+  auto data = v.getData();
+  data.insert({1}, 3.0f);
+
+  Kernel kernel("i->i", {v});
+  auto result = runKernel(kernel);
+
+  std::vector<__half> expected(17, __float2half(0.0f));
+  expected[1] = __float2half(3.0f);
+  assert(result == expected);
+
+  data.insert({16}, -2.0f);
+  kernel.run(result);
+  assert(result == expected);
+
+  result = runKernel(kernel);
+  expected[16] = __float2half(-2.0f);
+  assert(result == expected);
 }
 
 int main() {
@@ -91,15 +149,11 @@ int main() {
   }
   CHECK_CUDA(initResult);
 
-  CUdevice device;
-  CHECK_CUDA(cuDeviceGet(&device, 0));
-
-  CUcontext context;
-  CHECK_CUDA(cuDevicePrimaryCtxRetain(&context, device));
-
-  llvm::scope_exit release([&] { cuDevicePrimaryCtxRelease(device); });
-  CurrentContextGuard current(context);
-
   testMatmul();
   testMatvec();
+  testSparseMatmul();
+  testEmptySelection();
+  testNoMatchingInputTiles();
+  testScalarReduction();
+  testRecompile();
 }

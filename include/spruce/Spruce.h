@@ -1,7 +1,6 @@
 #pragma once
 
 #include "spruce/CUDA.h"
-#include "spruce/CodegenPTX.h"
 #include "spruce/CodegenTiles.h"
 #include "spruce/Einsum.h"
 #include "spruce/Kernel.h"
@@ -11,7 +10,7 @@
 
 namespace spruce {
 
-/// Initializes LLVM for host and NVPTX code generation.
+/// Initializes LLVM's native target.
 void init();
 
 } // namespace spruce

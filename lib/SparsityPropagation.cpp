@@ -3,9 +3,11 @@
 #include "graph.hpp"
 
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/MathExtras.h"
 
 #include <cmath>
+#include <limits>
 #include <set>
 
 namespace spruce {
@@ -116,7 +118,8 @@ public:
     }
     auto result = std::make_shared<::Tensor>(outShape);
 
-    op = std::make_shared<::Einsum>(masks, result, einsum.einsum);
+    auto expression = llvm::join(einsum.ins, ",") + "->" + einsum.out;
+    op = std::make_shared<::Einsum>(masks, result, expression);
   }
 
   /// Perform sparsity propagation by Adlet.
@@ -209,6 +212,44 @@ std::vector<__half> TileSelection::pack(const Tensor &tensor) const {
   }
 
   return packed;
+}
+
+std::vector<__half> TileSelection::unpack(llvm::ArrayRef<__half> packed) const {
+  if (packed.size() != getPackedElements())
+    throw std::invalid_argument("packed tile buffer size mismatch");
+  if (llvm::is_contained(shape, 0))
+    return {};
+
+  size_t elements = 1;
+  for (int extent : shape) {
+    if (elements > std::numeric_limits<size_t>::max() / extent)
+      throw std::overflow_error("dense output is too large");
+    elements *= extent;
+  }
+  std::vector<__half> dense(elements, __float2half(0.0f));
+
+  for (const auto &[slot, tile] : llvm::enumerate(tiles)) {
+    for (size_t i = 0; i < tileElements; ++i) {
+      size_t local = i;
+      size_t offset = 0;
+      size_t stride = 1;
+      bool inBounds = true;
+      for (size_t axis = shape.size(); axis-- > 0;) {
+        size_t coord =
+            size_t(tile[axis]) * tileShape[axis] + local % tileShape[axis];
+        if (coord >= size_t(shape[axis])) {
+          inBounds = false;
+          break;
+        }
+        offset += coord * stride;
+        stride *= shape[axis];
+        local /= tileShape[axis];
+      }
+      if (inBounds)
+        dense[offset] = packed[slot * tileElements + i];
+    }
+  }
+  return dense;
 }
 
 // -----------------------------------------------------------------------------

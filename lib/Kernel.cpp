@@ -2,19 +2,91 @@
 #include "spruce/CUDA.h"
 #include "spruce/CodegenTiles.h"
 
-#include "llvm/ADT/ScopeExit.h"
-
-#include <cuda.h>
-#include <cuda_fp16.h>
+#include <utility>
 
 namespace spruce {
+
+// -----------------------------------------------------------------------------
+// Kernel::Compiled
+// -----------------------------------------------------------------------------
+
+Kernel::Compiled::Compiled(TileLayout layout,
+                           std::vector<std::vector<__half>> packedInputs)
+    : layout(std::move(layout)), packedInputs(std::move(packedInputs)),
+      packedOutput(this->layout.spa.output.getPackedElements()),
+      output(this->layout.spa.output) {
+  inputs.reserve(this->layout.spa.inputs.size());
+  for (const auto &input : this->layout.spa.inputs)
+    inputs.emplace_back(input);
+}
+
+Kernel::Compiled::~Compiled() {
+  if (schedule)
+    cuMemFree(schedule);
+  if (module)
+    cuModuleUnload(module);
+}
+
+void Kernel::Compiled::load(const std::string &bytecode) {
+  if (!layout.getGridSize())
+    return;
+
+  CHECK_CUDA(cuModuleLoadData(&module, bytecode.data()));
+  CHECK_CUDA(
+      cuModuleGetFunction(&function, module, CodegenTiles::entryName.c_str()));
+  size_t bytes = layout.schedule.size() * sizeof(int64_t);
+  CHECK_CUDA(cuMemAlloc(&schedule, bytes));
+  CHECK_CUDA(cuMemcpyHtoD(schedule, layout.schedule.data(), bytes));
+}
+
+void Kernel::Compiled::upload() {
+  for (auto [input, packed] : llvm::zip_equal(inputs, packedInputs))
+    input.upload(packed);
+}
+
+void Kernel::Compiled::launch() {
+  unsigned gridSize = layout.getGridSize();
+  if (!gridSize)
+    return;
+
+  // Match the entry signature in CodegenTiles::genModule().
+  llvm::SmallVector<CUdeviceptr> pointers;
+  for (const auto &input : inputs)
+    pointers.push_back(input.getTilePointer(0));
+  pointers.push_back(output.getTilePointer(0));
+  pointers.push_back(schedule);
+
+  llvm::SmallVector<void *> args;
+  for (auto &pointer : pointers)
+    args.push_back(&pointer);
+
+  CHECK_CUDA(cuLaunchKernel(function,       // function
+                            gridSize, 1, 1, // grid dims
+                            1, 1, 1, // block dims: unused, must be (1, 1, 1)
+                            0,       // shared memory bytes: unused, must be 0
+                            nullptr, // CUDA stream
+                            args.data(), // kernel arguments
+                            nullptr      // extra params
+                            ));
+  CHECK_CUDA(cuStreamSynchronize(nullptr));
+}
+
+Kernel::DeviceMemory Kernel::Compiled::getDeviceMemory() const {
+  DeviceMemory bytes;
+  for (const auto &input : inputs)
+    bytes.inputBytes += input.getBytesize();
+  bytes.outputBytes = output.getBytesize();
+  bytes.metadataBytes = layout.schedule.size() * sizeof(int64_t);
+  return bytes;
+}
 
 // -----------------------------------------------------------------------------
 // Kernel
 // -----------------------------------------------------------------------------
 
-Kernel::Kernel(std::string einsum, std::vector<Tensor> ins)
-    : einsum(einsum, ins), ins(ins) {
+Kernel::Kernel(std::string einsum, std::vector<Tensor> ins, TileSizes tileSizes)
+    : einsum(std::move(einsum), ins), ins(std::move(ins)),
+      tileSizes(std::move(tileSizes)) {
   CHECK_CUDA(cuInit(0));
   CHECK_CUDA(cuDeviceGet(&device, 0));
   CHECK_CUDA(cuDevicePrimaryCtxRetain(&context, device));
@@ -23,97 +95,86 @@ Kernel::Kernel(std::string einsum, std::vector<Tensor> ins)
 Kernel::~Kernel() {
   {
     CurrentContextGuard current(context);
-    cuMemFree(output);
-    cuModuleUnload(module);
+    compiled.reset();
   }
 
   cuDevicePrimaryCtxRelease(device);
-  context = nullptr;
-  module = nullptr;
-  function = nullptr;
-  output = 0;
 }
 
 Timing Kernel::compile() {
-  Timing t(3);
+  Timing t(4);
+
+  // ---------------------------------------------------------------------------
+  // Sparsity Propagation Analysis
+  // ---------------------------------------------------------------------------
+
+  t.start("spa");
+  SparsityPropagation spa(einsum, ins, tileSizes);
+  TileLayout layout(einsum, std::move(spa));
+  t.end("spa");
+
+  t.start("pack");
+  std::vector<std::vector<__half>> packedInputs;
+  for (auto [selection, input] : llvm::zip_equal(layout.spa.inputs, ins))
+    packedInputs.push_back(selection.pack(input));
+  t.end("pack");
 
   // ---------------------------------------------------------------------------
   // JIT Compilation
   // ---------------------------------------------------------------------------
 
   t.start("codegen-device");
-  CodegenTiles cg(einsum);
-  auto bc = cg.emitBytecode();
+  std::string bytecode;
+  if (layout.getGridSize()) {
+    CodegenTiles cg(einsum, layout);
+    bytecode = cg.emitBytecode();
+    cg.printTileIR();
+  }
   t.end("codegen-device");
 
-  cg.printTileIR();
-
   // ---------------------------------------------------------------------------
-  // Loads the generated CUDA Tile bytecode to the module
+  // Loads the generated CUDA Tile bytecode and allocates the device buffers
   // ---------------------------------------------------------------------------
 
-  {
-    CurrentContextGuard current(context);
-
-    CHECK_CUDA(cuModuleLoadData(&module, bc.data()));
-    CHECK_CUDA(cuModuleGetFunction(&function, module, cg.entryName.c_str()));
-    CHECK_CUDA(cuMemAlloc(&output, cg.getOutputBytesize()));
-  }
+  t.start("load-device");
+  CurrentContextGuard current(context);
+  compiled =
+      std::make_unique<Compiled>(std::move(layout), std::move(packedInputs));
+  compiled->load(bytecode);
+  t.end("load-device");
 
   return t;
 }
 
-Timing Kernel::run() {
+Kernel::DeviceMemory Kernel::getDeviceMemory() const {
+  return compiled ? compiled->getDeviceMemory() : DeviceMemory{};
+}
+
+Timing Kernel::run() { return run(nullptr); }
+
+Timing Kernel::run(std::vector<__half> &result) { return run(&result); }
+
+Timing Kernel::run(std::vector<__half> *result) {
+  if (!compiled)
+    throw std::logic_error("kernel must be compiled before it can run");
+
   Timing t(3);
+  CurrentContextGuard current(context);
 
-  const size_t m = einsum.outSizes[0];
-  const size_t n = einsum.outSizes[1];
+  t.start("upload");
+  compiled->upload();
+  t.end("upload");
 
-  {
-    CurrentContextGuard current(context);
+  t.start("launch");
+  compiled->launch();
+  t.end("launch");
 
-    std::vector<__half> c(m * n);
-    CUdeviceptr dA = 0, dB = 0;
+  t.start("memcpy");
+  compiled->output.download(compiled->packedOutput);
+  t.end("memcpy");
 
-    llvm::scope_exit freeInputs([&] {
-      if (dA)
-        cuMemFree(dA);
-      if (dB)
-        cuMemFree(dB);
-    });
-
-    auto uploadMatrix = [](const Tensor &matrix, bool colMajor,
-                           CUdeviceptr &devicePtr) {
-      std::vector<__half> values = matrix.densifyHalfPrecision(colMajor);
-
-      const size_t bytes = values.size() * sizeof(__half);
-      CHECK_CUDA(cuMemAlloc(&devicePtr, bytes));
-      CHECK_CUDA(cuMemcpyHtoD(devicePtr, values.data(), bytes));
-    };
-
-    t.start("upload");
-    uploadMatrix(ins[0], /*colMajor=*/false, dA);
-    uploadMatrix(ins[1], /*colMajor=*/true, dB);
-    t.end("upload");
-
-    t.start("launch");
-    void *args[] = {&dA, &dB, &output};
-    CHECK_CUDA(cuLaunchKernel(function, // function
-                              1, 1, 1,  // grid dims
-                              1, 1, 1,  // block dims: unused, must be (1, 1, 1)
-                              0,       // shared memory bytes: unused, must be 0
-                              nullptr, // cuda stream
-                              args,    // kernel arguments
-                              nullptr  // extra params
-                              ));
-    CHECK_CUDA(cuStreamSynchronize(nullptr));
-    t.end("launch");
-
-    t.start("memcpy");
-    if (!c.empty())
-      CHECK_CUDA(cuMemcpyDtoH(c.data(), output, c.size() * sizeof(__half)));
-    t.end("memcpy");
-  }
+  if (result)
+    *result = compiled->layout.spa.output.unpack(compiled->packedOutput);
 
   return t;
 }

@@ -1,36 +1,80 @@
 #pragma once
 
-#include "spruce/Einsum.h"
-#include "spruce/Tensor.h"
+#include "spruce/CodegenTiles.h"
+#include "spruce/SparsityPropagation.h"
+#include "spruce/TileTransfer.h"
 #include "spruce/Timing.h"
 
 #include <cuda.h>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace spruce {
 
 class Kernel {
+public:
+  struct DeviceMemory {
+    size_t inputBytes = 0;
+    size_t outputBytes = 0;
+    size_t metadataBytes = 0;
+  };
+
+private:
+  struct Compiled {
+    TileLayout layout;
+
+    std::vector<std::vector<__half>> packedInputs;
+    std::vector<__half> packedOutput;
+
+    std::vector<DeviceTiles> inputs;
+    DeviceTiles output;
+
+    CUdeviceptr schedule = 0;
+    CUmodule module = nullptr;
+    CUfunction function = nullptr;
+
+    Compiled(TileLayout layout, std::vector<std::vector<__half>> packedInputs);
+    ~Compiled();
+
+    /// Loads the generated Tile IR bytecode into the device.
+    void load(const std::string &bytecode);
+
+    /// Uploads the input into the device.
+    void upload();
+
+    /// Launch the kernel.
+    void launch();
+
+    DeviceMemory getDeviceMemory() const;
+  };
+
+  /// The Einstein summation this kernel wants to be.
   Einsum einsum;
   std::vector<Tensor> ins;
+  TileSizes tileSizes;
 
   CUdevice device{};
   CUcontext context = nullptr;
-  CUmodule module = nullptr;
-  CUfunction function = nullptr;
-  CUdeviceptr output = 0;
+  std::unique_ptr<Compiled> compiled;
+
+  Timing run(std::vector<__half> *result);
 
 public:
-  Kernel(std::string einsum, std::vector<Tensor> ins);
+  Kernel(std::string einsum, std::vector<Tensor> ins, TileSizes tileSizes = {});
   Kernel(const Kernel &) = delete;
   Kernel &operator=(const Kernel &) = delete;
 
   ~Kernel();
 
-  /// Compiles and loads the device kernel.
+  /// Compiles and packs the current operand values. Recompile after edits.
   Timing compile();
   /// Launches the compiled kernel.
   Timing run();
+  /// Also reconstructs the result in row-major order.
+  Timing run(std::vector<__half> &result);
+  /// Device bytes allocated for tile data and coordinate metadata.
+  DeviceMemory getDeviceMemory() const;
 };
 
 } // namespace spruce
