@@ -2,6 +2,7 @@
 
 #include "llvm/ADT/STLExtras.h"
 
+#include <cassert>
 #include <fstream>
 #include <iostream>
 
@@ -29,13 +30,20 @@ namespace spruce {
 // Timing
 // -----------------------------------------------------------------------------
 
-void Timing::tick(const std::string &label) {
-  auto now = Clock::now();
-  double elapsed =
-      std::chrono::duration<double, std::milli>(now - start).count();
+void Timing::start(llvm::StringRef label) {
+  auto &slot = active[label];
+  slot = Clock::now();
+}
 
-  start = now;
-  entries.push_back({label, elapsed});
+void Timing::end(llvm::StringRef label) {
+  auto now = Clock::now();
+  auto it = active.find(label);
+  assert(it != active.end() && "Timing::end called without matching start");
+
+  double elapsed =
+      std::chrono::duration<double, std::milli>(now - it->second).count();
+  active.erase(it);
+  entries.push_back({label.str(), elapsed});
 }
 
 void Timing::print() {

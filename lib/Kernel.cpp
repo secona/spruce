@@ -41,9 +41,10 @@ Timing Kernel::compile() {
   // JIT Compilation
   // ---------------------------------------------------------------------------
 
+  t.start("codegen-device");
   CodegenTiles cg(einsum);
   auto bc = cg.emitBytecode();
-  t.tick("codegen-device");
+  t.end("codegen-device");
 
   cg.printTileIR();
 
@@ -90,11 +91,12 @@ Timing Kernel::run() {
       CHECK_CUDA(cuMemcpyHtoD(devicePtr, values.data(), bytes));
     };
 
+    t.start("upload");
     uploadMatrix(ins[0], /*colMajor=*/false, dA);
     uploadMatrix(ins[1], /*colMajor=*/true, dB);
+    t.end("upload");
 
-    t.tick("upload");
-
+    t.start("launch");
     void *args[] = {&dA, &dB, &output};
     CHECK_CUDA(cuLaunchKernel(function, // function
                               1, 1, 1,  // grid dims
@@ -105,12 +107,12 @@ Timing Kernel::run() {
                               nullptr  // extra params
                               ));
     CHECK_CUDA(cuStreamSynchronize(nullptr));
+    t.end("launch");
 
-    t.tick("launch");
-
+    t.start("memcpy");
     if (!c.empty())
       CHECK_CUDA(cuMemcpyDtoH(c.data(), output, c.size() * sizeof(__half)));
-    t.tick("memcpy");
+    t.end("memcpy");
   }
 
   return t;

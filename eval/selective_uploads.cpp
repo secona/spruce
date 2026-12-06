@@ -31,13 +31,16 @@ struct Buffers {
 
     Timing::Aggregator samples;
     samples.iterate(10, [&] {
-      Timing t;
+      Timing t(2);
+      t.start("upload");
       a.upload(lhs);
       b.upload(rhs);
       CHECK_CUDA(cuCtxSynchronize());
-      t.tick("upload");
+      t.end("upload");
+
+      t.start("download");
       c.download(output);
-      t.tick("download");
+      t.end("download");
       return t;
     });
     samples.print();
@@ -52,10 +55,11 @@ void benchmark(const std::vector<Tensor> &inputs) {
   Buffers buffers;
   Timing::Aggregator dense;
   dense.iterate(5, [&] {
-    Timing t;
+    Timing t(1);
+    t.start("pack");
     buffers = {inputs[0].densifyHalfPrecision(false),
                inputs[1].densifyHalfPrecision(true), outputElements};
-    t.tick("pack");
+    t.end("pack");
     return t;
   });
 
@@ -66,12 +70,15 @@ void benchmark(const std::vector<Tensor> &inputs) {
     std::cout << size << 'x' << size << " tiles\n";
     Timing::Aggregator samples;
     samples.iterate(5, [&] {
-      Timing t;
+      Timing t(2);
+      t.start("analysis");
       SparsityPropagation spa(einsum, inputs, {size});
-      t.tick("analysis");
+      t.end("analysis");
+
+      t.start("pack");
       buffers = {spa.inputs[0].pack(inputs[0]), spa.inputs[1].pack(inputs[1]),
                  spa.output.getPackedElements()};
-      t.tick("pack");
+      t.end("pack");
       return t;
     });
     samples.print();

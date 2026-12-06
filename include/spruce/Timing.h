@@ -1,6 +1,7 @@
 #pragma once
 
 #include "llvm/ADT/StringMap.h"
+#include "llvm/ADT/StringRef.h"
 
 #include <chrono>
 #include <functional>
@@ -17,14 +18,15 @@ class Timing {
     double time;
   };
 
-  Clock::time_point start;
+  llvm::StringMap<Clock::time_point> active;
   std::vector<Entry> entries;
 
 public:
-  Timing() : start(Clock::now()) {}
-  Timing(size_t n) : start(Clock::now()) { entries.reserve(n); }
+  Timing() = default;
+  Timing(size_t n) { entries.reserve(n); }
 
-  void tick(const std::string &label);
+  void start(llvm::StringRef label);
+  void end(llvm::StringRef label);
 
   void print();
 
