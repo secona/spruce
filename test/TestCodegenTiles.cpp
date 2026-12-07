@@ -40,6 +40,23 @@ void testMatvec() {
   assert((result == std::vector<__half>{-4, -6, -8}));
 }
 
+void testMTTKRP() {
+  Tensor X("X"), B("B"), C("C");
+  X.read(TEST_DATA_DIR "/mttkrp/x.tns");
+  B.read(TEST_DATA_DIR "/mttkrp/b.mtx");
+  C.read(TEST_DATA_DIR "/mttkrp/c.mtx");
+
+  Kernel kernel("ijk,jr,kr->ir", {X, B, C});
+  auto result = runKernel(kernel);
+
+  std::vector<__half> expected(17 * 2, __float2half(0.0f));
+  expected[0] = __float2half(-5.0f);
+  expected[1] = __float2half(5.0f);
+  expected[32] = __float2half(16.0f);
+  expected[33] = __float2half(12.0f);
+  assert(result == expected);
+}
+
 void testSparseMatmul() {
   Tensor A("A", {17, 17}), B("B", {17, 19});
 
@@ -151,6 +168,7 @@ int main() {
 
   testMatmul();
   testMatvec();
+  testMTTKRP();
   testSparseMatmul();
   testEmptySelection();
   testNoMatchingInputTiles();

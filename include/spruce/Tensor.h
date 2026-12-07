@@ -15,7 +15,7 @@ public:
   explicit Tensor(std::string name);
   explicit Tensor(std::string name, std::vector<int> sizes);
 
-  /// Read the MTX matrix supplied by path.
+  /// Read a sparse tensor in a file format supported by TACO, such as MTX or TNS.
   void read(const std::string &path);
 
   llvm::StringRef getName() const { return name; }
@@ -25,7 +25,7 @@ public:
   /// Get the underlying TACO tensor.
   const taco::Tensor<float> &getData() const { return data; }
 
-  /// Densify the sparse tensor into a dense tensor with half precision.
+  /// Densify a sparse matrix into a dense matrix with half precision.
   std::vector<__half> densifyHalfPrecision(bool colMajor) const;
 
   bool operator==(const Tensor &other) const;

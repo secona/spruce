@@ -47,10 +47,24 @@ void testExtraNonzero() {
   assert(!(b == a));
 }
 
+void testReadThirdOrderTensor() {
+  Tensor tensor("X");
+  tensor.read(TEST_DATA_DIR "/mttkrp/x.tns");
+
+  Tensor expected("expected", {17, 9, 10});
+  auto data = expected.getData();
+  data.insert({0, 0, 0}, 2.0f);
+  data.insert({0, 0, 9}, 1.0f);
+  data.insert({0, 8, 0}, -3.0f);
+  data.insert({16, 1, 9}, 4.0f);
+  assert(tensor == expected);
+}
+
 int main() {
   testEqualValuesAcrossStorageFormats();
   testDifferentShapes();
   testDifferentValues();
   testDifferentCoordinates();
   testExtraNonzero();
+  testReadThirdOrderTensor();
 }

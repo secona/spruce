@@ -16,9 +16,8 @@ void Tensor::read(const std::string &path) {
   taco::Tensor<double> source(taco::read(path, taco::Sparse));
 
   data = taco::Tensor<float>(name, source.getDimensions(), source.getFormat());
-  for (const auto &[crd, value] : source) {
-    data.insert({crd[0], crd[1]}, static_cast<float>(value));
-  }
+  for (const auto &[coord, value] : source)
+    data.insert(coord.toVector(), static_cast<float>(value));
   data.pack();
 }
 

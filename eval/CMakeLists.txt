@@ -3,6 +3,9 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_executable(spruce-spgemm spgemm/spruce_spgemm.cpp)
 target_link_libraries(spruce-spgemm PRIVATE Spruce)
 
+add_executable(spruce-mttkrp mttkrp/spruce_mttkrp.cpp)
+target_link_libraries(spruce-mttkrp PRIVATE Spruce)
+
 if(TARGET CUDA::cudart AND TARGET CUDA::cusparse)
   add_executable(cusparse-spgemm spgemm/cusparse_spgemm.cpp)
   target_link_libraries(cusparse-spgemm PRIVATE

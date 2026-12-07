@@ -33,6 +33,24 @@ outside the timers.
 Spruce returns dense FP16. cuSPARSE and Nacho return FP32 CSR on the GPU,
 and TACO uses FP32 CSR on the CPU. The output identifies each configuration.
 
+## Sparse MTTKRP
+
+`spruce-mttkrp` computes `ijk,jr,kr->ir` for a sparse `I × J × K` tensor `X`
+and factor matrices `B` (`J × R`) and `C` (`K × R`). The result is a dense
+FP16 `I × R` matrix. Spruce contracts the two reduction axes directly.
+
+Pass `X` as a `.tns` file with space-separated, 1-based `i j k value` rows.
+The largest coordinate on each axis determines the tensor shape. Pass `B`
+and `C` as real Matrix Market files.
+
+```sh
+build/bin/spruce-mttkrp --warmup 0 --iterations 1 \
+  test/data/mttkrp/x.tns test/data/mttkrp/b.mtx test/data/mttkrp/c.mtx
+```
+
+The example yields `17x2 nonzero=4 sum=28`. The executable uses the Spruce
+SpGEMM timing phases and also accepts `--jit` for a cold compilation sample.
+
 ## Cold JIT
 
 Each `--jit` invocation produces one sample. Spruce disables the CUDA JIT
