@@ -1,12 +1,16 @@
 """Dense row-major matrix multiplication with FP16 inputs and output."""
 
 import argparse
-from pathlib import Path
 
 import triton
 import triton.language as tl
 from triton.backends.compiler import GPUTarget
 from triton.compiler import ASTSource
+
+if __package__:
+    from .spgemm.triton_jit import compile_kernel, compiler_args, positive_int
+else:
+    from spgemm.triton_jit import compile_kernel, compiler_args, positive_int
 
 
 @triton.jit
@@ -33,18 +37,25 @@ def matmul(
              acc.to(tl.float16), mask=(rows[:, None] < M) & (cols[None, :] < N))
 
 
-def compile_matmul(arch, *, m=128, n=128, k=128):
+def compile_matmul(arch, *, m=128, n=128, k=128, jit=False, load=False):
     """Compile a specialization for a CUDA architecture without running it."""
     constants = {"M": m, "N": n, "K": k, "BLOCK_M": 32, "BLOCK_N": 32, "BLOCK_K": 32}
     signature = {"a": "*fp16", "b": "*fp16", "output": "*fp16"}
     signature.update(dict.fromkeys(constants, "constexpr"))
     source = ASTSource(matmul, signature, constexprs=constants)
-    return triton.compile(source, target=GPUTarget("cuda", arch, 32))
+    return compile_kernel(source, GPUTarget("cuda", arch, 32), jit=jit, load=load)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=compile_matmul.__doc__)
-    parser.add_argument("--arch", type=int, default=86)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    args.output.write_bytes(compile_matmul(args.arch).asm["cubin"])
+    parser.add_argument("--m", type=positive_int, default=128)
+    parser.add_argument("--n", type=positive_int, default=128)
+    parser.add_argument("--k", type=positive_int, default=128)
+    args = compiler_args(parser)
+    if args.jit:
+        print(f"backend=triton mode=jit kernel=matmul dtype=fp16 "
+              f"arch={args.arch} m={args.m} n={args.n} k={args.k}", flush=True)
+    kernel = compile_matmul(args.arch, m=args.m, n=args.n, k=args.k,
+                            jit=args.jit, load=args.load)
+    if args.output is not None:
+        args.output.write_bytes(kernel.asm["cubin"])

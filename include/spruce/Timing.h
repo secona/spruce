@@ -13,11 +13,13 @@ namespace spruce {
 class Timing {
   using Clock = std::chrono::steady_clock;
 
+public:
   struct Entry {
     std::string label;
     double time;
   };
 
+private:
   llvm::StringMap<Clock::time_point> active;
   std::vector<Entry> entries;
 
@@ -27,6 +29,9 @@ public:
 
   void start(llvm::StringRef label);
   void end(llvm::StringRef label);
+  void record(llvm::StringRef label, double milliseconds);
+
+  const std::vector<Entry> &getEntries() const { return entries; }
 
   void print();
 

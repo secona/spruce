@@ -43,7 +43,11 @@ void Timing::end(llvm::StringRef label) {
   double elapsed =
       std::chrono::duration<double, std::milli>(now - it->second).count();
   active.erase(it);
-  entries.push_back({label.str(), elapsed});
+  record(label, elapsed);
+}
+
+void Timing::record(llvm::StringRef label, double milliseconds) {
+  entries.push_back({label.str(), milliseconds});
 }
 
 void Timing::print() {

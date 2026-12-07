@@ -1,5 +1,6 @@
 add_library(Spruce
   CodegenTiles.cpp
+  CUDA.cpp
   Einsum.cpp
   Kernel.cpp
   SparsityPropagation.cpp

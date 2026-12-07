@@ -38,10 +38,8 @@ CuSparseSpMat createCSR(int rows, int cols, std::size_t nnz,
   return CuSparseSpMat(matrix, cusparseDestroySpMat);
 }
 
-CSRMatrix spgemm(const CSRMatrix &a, const CSRMatrix &b) {
-  if (a.values.empty() || b.values.empty())
-    return emptyProduct(a, b);
-
+CSRMatrix spgemm(const CSRMatrix &a, const CSRMatrix &b, spruce::CudaEventTimer &timer,
+                 BenchmarkSample &sample) {
   constexpr float alpha = 1.0f;
   constexpr float beta = 0.0f;
   constexpr auto opA = CUSPARSE_OPERATION_NON_TRANSPOSE;
@@ -49,8 +47,12 @@ CSRMatrix spgemm(const CSRMatrix &a, const CSRMatrix &b) {
   constexpr auto computeType = CUDA_R_32F;
   constexpr auto algorithm = CUSPARSE_SPGEMM_DEFAULT;
 
+  const auto uploadStart = BenchmarkClock::now();
   auto dA = uploadCSR(a);
   auto dB = uploadCSR(b);
+  checkCuda(cudaStreamSynchronize(nullptr));
+
+  const auto setupStart = BenchmarkClock::now();
   DeviceCSR dC{allocateDevice<int>(std::size_t(a.rows) + 1), {}, {}};
 
   cusparseHandle_t rawHandle;
@@ -63,6 +65,9 @@ CSRMatrix spgemm(const CSRMatrix &a, const CSRMatrix &b) {
   cusparseSpGEMMDescr_t rawSpGEMMDesc;
   checkCuSparse(cusparseSpGEMM_createDescr(&rawSpGEMMDesc));
   CuSparseSpGEMM spgemmDesc(rawSpGEMMDesc, cusparseSpGEMM_destroyDescr);
+
+  const auto multiplyStart = BenchmarkClock::now();
+  timer.start();
 
   // Query the workspace size, then inspect A and B.
   std::size_t bufferSize1 = 0;
@@ -90,26 +95,38 @@ CSRMatrix spgemm(const CSRMatrix &a, const CSRMatrix &b) {
   // Size the output CSR storage before copying the product into it.
   std::int64_t rows, cols, nnz;
   checkCuSparse(cusparseSpMatGetSize(matC.get(), &rows, &cols, &nnz));
-  if (nnz == 0) {
-    checkCuda(cudaStreamSynchronize(nullptr));
-    return emptyProduct(a, b);
+  if (nnz != 0) {
+    dC.colIndices = allocateDevice<int>(nnz);
+    dC.values = allocateDevice<float>(nnz);
+    checkCuSparse(cusparseCsrSetPointers(matC.get(), dC.rowOffsets.get(),
+                                         dC.colIndices.get(), dC.values.get()));
+    checkCuSparse(cusparseSpGEMM_copy(
+        handle.get(), opA, opB, &alpha, matA.get(), matB.get(), &beta,
+        matC.get(), computeType, algorithm, spgemmDesc.get()));
   }
 
-  dC.colIndices = allocateDevice<int>(nnz);
-  dC.values = allocateDevice<float>(nnz);
-  checkCuSparse(cusparseCsrSetPointers(matC.get(), dC.rowOffsets.get(),
-                                       dC.colIndices.get(), dC.values.get()));
-  checkCuSparse(cusparseSpGEMM_copy(handle.get(), opA, opB, &alpha, matA.get(),
-                                    matB.get(), &beta, matC.get(), computeType,
-                                    algorithm, spgemmDesc.get()));
-  return dC.download(rows, cols, nnz);
+  const auto gpu = timer.stop();
+  const auto downloadStart = BenchmarkClock::now();
+  auto result = nnz == 0 ? emptyProduct(a, b) : dC.download(rows, cols, nnz);
+  const auto download = elapsedMilliseconds(downloadStart);
+
+  sample.emplace_back("input-upload",
+                      elapsedMilliseconds(uploadStart, setupStart));
+  sample.emplace_back("device-setup",
+                      elapsedMilliseconds(setupStart, multiplyStart));
+  sample.emplace_back("multiply-host",
+                      elapsedMilliseconds(multiplyStart, downloadStart));
+  sample.emplace_back("gpu-operation", gpu);
+  sample.emplace_back("output-download", download);
+  return result;
 }
 
 } // namespace
 
 int main(int argc, char **argv) try {
-  auto [a, b] = readSpGEMMInputs(argc, argv);
-  printProduct(spgemm(a, b));
+  const auto options = benchmarkOptions(argc, argv);
+  if (!options.help)
+    benchmarkCUDA(options, "cusparse", spgemm);
 } catch (const std::exception &error) {
   std::cerr << error.what() << '\n';
   return 1;

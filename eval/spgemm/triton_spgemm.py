@@ -1,12 +1,16 @@
 """CSR × CSR SpGEMM with a symbolic pass and an FP32 Triton numeric kernel."""
 
 import argparse
-from pathlib import Path
 
 import triton
 import triton.language as tl
 from triton.backends.compiler import GPUTarget
 from triton.compiler import ASTSource
+
+if __package__:
+    from .triton_jit import compile_kernel, compiler_args
+else:
+    from triton_jit import compile_kernel, compiler_args
 
 
 def symbolic_spgemm(a_offsets, a_columns, b_offsets, b_columns):
@@ -75,7 +79,7 @@ def spgemm(
         tl.store(c_values + slots, acc, mask=valid)
 
 
-def compile_spgemm(arch):
+def compile_spgemm(arch, *, jit=False, load=False):
     """Compile the numeric CSR kernel without running it."""
     signature = {
         "a_offsets": "*i32", "a_columns": "*i32", "a_values": "*fp32",
@@ -84,13 +88,16 @@ def compile_spgemm(arch):
         "BLOCK_NNZ": "constexpr",
     }
     source = ASTSource(spgemm, signature, constexprs={"BLOCK_NNZ": 32})
-    return triton.compile(source, target=GPUTarget("cuda", arch, 32),
-                          options={"num_warps": 1})
+    return compile_kernel(source, GPUTarget("cuda", arch, 32),
+                          options={"num_warps": 1}, jit=jit, load=load)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=compile_spgemm.__doc__)
-    parser.add_argument("--arch", type=int, default=86)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    args.output.write_bytes(compile_spgemm(args.arch).asm["cubin"])
+    args = compiler_args(parser)
+    if args.jit:
+        print(f"backend=triton mode=jit kernel=spgemm dtype=fp32 "
+              f"arch={args.arch} specialization=generic-csr", flush=True)
+    kernel = compile_spgemm(args.arch, jit=args.jit, load=args.load)
+    if args.output is not None:
+        args.output.write_bytes(kernel.asm["cubin"])

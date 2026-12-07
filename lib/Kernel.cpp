@@ -21,22 +21,33 @@ Kernel::Compiled::Compiled(TileLayout layout,
 }
 
 Kernel::Compiled::~Compiled() {
+  if (launchStart)
+    cuEventDestroy(launchStart);
+  if (launchStop)
+    cuEventDestroy(launchStop);
   if (schedule)
     cuMemFree(schedule);
   if (module)
     cuModuleUnload(module);
 }
 
-void Kernel::Compiled::load(const std::string &bytecode) {
+void Kernel::Compiled::load(const std::string &bytecode, Timing &timing) {
   if (!layout.getGridSize())
     return;
 
+  timing.start("jit-load");
   CHECK_CUDA(cuModuleLoadData(&module, bytecode.data()));
   CHECK_CUDA(
       cuModuleGetFunction(&function, module, CodegenTiles::entryName.c_str()));
+  CHECK_CUDA(cuFuncLoad(function));
+  timing.end("jit-load");
+
+  timing.start("schedule-upload");
   size_t bytes = layout.schedule.size() * sizeof(int64_t);
   CHECK_CUDA(cuMemAlloc(&schedule, bytes));
   CHECK_CUDA(cuMemcpyHtoD(schedule, layout.schedule.data(), bytes));
+  CHECK_CUDA(cuStreamSynchronize(nullptr));
+  timing.end("schedule-upload");
 }
 
 void Kernel::Compiled::upload() {
@@ -44,10 +55,13 @@ void Kernel::Compiled::upload() {
     input.upload(packed);
 }
 
-void Kernel::Compiled::launch() {
+void Kernel::Compiled::launch(Timing *deviceTiming) {
   unsigned gridSize = layout.getGridSize();
-  if (!gridSize)
+  if (!gridSize) {
+    if (deviceTiming)
+      deviceTiming->record("gpu-execution", 0);
     return;
+  }
 
   // Match the entry signature in CodegenTiles::genModule().
   llvm::SmallVector<CUdeviceptr> pointers;
@@ -60,6 +74,14 @@ void Kernel::Compiled::launch() {
   for (auto &pointer : pointers)
     args.push_back(&pointer);
 
+  if (deviceTiming) {
+    if (!launchStart)
+      CHECK_CUDA(cuEventCreate(&launchStart, CU_EVENT_DEFAULT));
+    if (!launchStop)
+      CHECK_CUDA(cuEventCreate(&launchStop, CU_EVENT_DEFAULT));
+    CHECK_CUDA(cuEventRecord(launchStart, nullptr));
+  }
+
   CHECK_CUDA(cuLaunchKernel(function,       // function
                             gridSize, 1, 1, // grid dims
                             1, 1, 1, // block dims: unused, must be (1, 1, 1)
@@ -68,7 +90,18 @@ void Kernel::Compiled::launch() {
                             args.data(), // kernel arguments
                             nullptr      // extra params
                             ));
-  CHECK_CUDA(cuStreamSynchronize(nullptr));
+
+  if (deviceTiming) {
+    CHECK_CUDA(cuEventRecord(launchStop, nullptr));
+    CHECK_CUDA(cuEventSynchronize(launchStop));
+
+    float milliseconds;
+    CHECK_CUDA(cuEventElapsedTime(&milliseconds, launchStart, launchStop));
+
+    deviceTiming->record("gpu-execution", milliseconds);
+  } else {
+    CHECK_CUDA(cuStreamSynchronize(nullptr));
+  }
 }
 
 Kernel::DeviceMemory Kernel::Compiled::getDeviceMemory() const {
@@ -102,7 +135,7 @@ Kernel::~Kernel() {
 }
 
 Timing Kernel::compile() {
-  Timing t(4);
+  Timing t(7);
 
   // ---------------------------------------------------------------------------
   // Sparsity Propagation Analysis
@@ -137,9 +170,11 @@ Timing Kernel::compile() {
 
   t.start("load-device");
   CurrentContextGuard current(context);
+  t.start("device-allocation");
   compiled =
       std::make_unique<Compiled>(std::move(layout), std::move(packedInputs));
-  compiled->load(bytecode);
+  t.end("device-allocation");
+  compiled->load(bytecode, t);
   t.end("load-device");
 
   return t;
@@ -153,27 +188,36 @@ Timing Kernel::run() { return run(nullptr); }
 
 Timing Kernel::run(std::vector<__half> &result) { return run(&result); }
 
-Timing Kernel::run(std::vector<__half> *result) {
+Timing Kernel::runTimed(std::vector<__half> &result) {
+  return run(&result, true);
+}
+
+Timing Kernel::run(std::vector<__half> *result, bool timeDevice) {
   if (!compiled)
     throw std::logic_error("kernel must be compiled before it can run");
 
-  Timing t(3);
+  Timing t(timeDevice ? 5 : 4);
   CurrentContextGuard current(context);
 
   t.start("upload");
   compiled->upload();
+  if (timeDevice)
+    CHECK_CUDA(cuStreamSynchronize(nullptr));
   t.end("upload");
 
   t.start("launch");
-  compiled->launch();
+  compiled->launch(timeDevice ? &t : nullptr);
   t.end("launch");
 
   t.start("memcpy");
   compiled->output.download(compiled->packedOutput);
   t.end("memcpy");
 
-  if (result)
+  if (result) {
+    t.start("unpack");
     *result = compiled->layout.spa.output.unpack(compiled->packedOutput);
+    t.end("unpack");
+  }
 
   return t;
 }

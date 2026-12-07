@@ -6,11 +6,11 @@ target_link_libraries(spruce-spgemm PRIVATE Spruce)
 if(TARGET CUDA::cudart AND TARGET CUDA::cusparse)
   add_executable(cusparse-spgemm spgemm/cusparse_spgemm.cpp)
   target_link_libraries(cusparse-spgemm PRIVATE
-    CUDA::toolkit CUDA::cudart CUDA::cusparse taco)
+    CUDA::toolkit CUDA::cudart CUDA::cusparse taco Spruce)
 endif()
 
 add_executable(taco-spgemm spgemm/taco_spgemm.cpp)
-target_link_libraries(taco-spgemm PRIVATE taco CUDA::toolkit)
+target_link_libraries(taco-spgemm PRIVATE taco CUDA::toolkit Spruce)
 
 set(SPRUCE_NACHO_SOURCE_DIR "" CACHE PATH "Nacho checkout for nacho-spgemm")
 if(SPRUCE_NACHO_SOURCE_DIR)
@@ -60,7 +60,7 @@ if(SPRUCE_ENABLE_TRITON)
       COMMAND "${CMAKE_COMMAND}" -E env "TRITON_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/triton-cache"
         "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/${triton_source}"
         --arch "${SPRUCE_TRITON_ARCH}" --output "${triton_binary}"
-      DEPENDS "${triton_source}"
+      DEPENDS "${triton_source}" spgemm/triton_jit.py
       VERBATIM)
     add_custom_target(${triton_target} ALL DEPENDS "${triton_binary}")
   endforeach()
