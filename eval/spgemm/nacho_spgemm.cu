@@ -1,4 +1,4 @@
-#include "CudaCSR.h"
+#include "Common.h"
 #include "spgemm_gpu.h"
 #include <iostream>
 
