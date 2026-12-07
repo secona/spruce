@@ -59,11 +59,30 @@ Its host symbolic pass is separate from compilation.
 ## Nsight Compute
 
 ```sh
-eval/run_ncu.sh eval/data/a.mtx eval/data/b.mtx
+eval/run_ncu.sh --output ncu.log eval/data/a.mtx eval/data/b.mtx
+python3 eval/parse_ncu.py ncu.log
 ```
 
-The script profiles one multiply each for Spruce, cuSPARSE, and Nacho and
-prints GPU kernel durations. Set `SPRUCE_BIN_DIR` if the binaries are
-outside `build/bin`. Nsight Compute and a compatible CUDA driver are required.
+The script profiles one multiply each for Spruce, cuSPARSE, and Nacho. It
+writes their raw profiler output, benchmark phase timings, and diagnostics
+to one log, replacing any previous log at that path. The default is
+`ncu.log` in the current directory. Set `SPRUCE_BIN_DIR` if the binaries are
+outside `build/bin`. Profiling requires Nsight Compute and a compatible
+CUDA driver.
+
+The parser prints each profiled kernel launch under its backend. It reads
+saved terminal output in the same format and uses only the Python standard
+library. GPU duration comes from the profiler's per-launch metric and is
+displayed in microseconds. Missing metrics appear as `N/A`.
+
+```text
+Spruce
+  [0] add
+      GPU duration: 5.440 µs
+      Block: (128, 1, 1)  Grid: (500, 1, 1)
+      Registers/thread: 37  Shared memory: 0 B static, 0 B dynamic
+      Theoretical occupancy: 100%
+```
+
 For a timeline of launches and copies, use `nsys profile --trace=cuda` with
 one of the GPU executables and pass `--warmup 0 --iterations 1`.
