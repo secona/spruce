@@ -5,7 +5,7 @@
 using namespace spruce::eval;
 
 static CSRMatrix multiply(const CSRMatrix &a, const CSRMatrix &b,
-                          CudaEventTimer &timer, BenchmarkSample &sample) {
+                          spruce::CudaEventTimer &timer, BenchmarkSample &sample) {
   const auto uploadStart = BenchmarkClock::now();
   auto dA = uploadCSR(a);
   auto dB = uploadCSR(b);

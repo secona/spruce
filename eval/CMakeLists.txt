@@ -44,7 +44,7 @@ if(SPRUCE_NACHO_SOURCE_DIR)
     "${nacho_generated}" "${SPRUCE_NACHO_SOURCE_DIR}/runtime")
   target_compile_options(nacho-spgemm PRIVATE
     "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--extended-lambda>")
-  target_link_libraries(nacho-spgemm PRIVATE CUDA::toolkit CUDA::cudart taco)
+  target_link_libraries(nacho-spgemm PRIVATE CUDA::toolkit CUDA::cudart taco Spruce)
 endif()
 
 option(SPRUCE_ENABLE_TRITON "Build the Triton matrix multiplication kernels" OFF)
