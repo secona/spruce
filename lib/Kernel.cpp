@@ -128,7 +128,6 @@ Timing Kernel::compile() {
   if (layout.getGridSize()) {
     CodegenTiles cg(einsum, layout);
     bytecode = cg.emitBytecode();
-    cg.printTileIR();
   }
   t.end("codegen-device");
 
