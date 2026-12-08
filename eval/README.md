@@ -1,5 +1,62 @@
 # Spruce Evaluation
 
+## SpMM runtime
+
+Pass a sparse Matrix Market matrix `A` of shape `M × K` and the number of
+columns `N` in the dense right operand. All runtime benchmarks generate the
+same fully nonzero `K × N` matrix. Spruce and cuSPARSE produce a dense FP16
+result. cuSPARSE uses CSR for `A`, dense row-major buffers for `B` and the
+result, and FP32 accumulation.
+
+```sh
+for layout in clustered spread; do
+  build/bin/spruce-spmm "eval/data/spmm_${layout}.mtx" 32
+  build/bin/cusparse-spmm "eval/data/spmm_${layout}.mtx" 32
+  build/bin/taco-spmm "eval/data/spmm_${layout}.mtx" 32
+  build/bin/nacho-spmm "eval/data/spmm_${layout}.mtx" 32
+done
+```
+
+Both examples have eight nonzeros in `A`. The clustered case references a
+single group of eight columns, so SPA is expected to keep 4 of 16 RHS tiles
+(512 of 2048 bytes). The spread case references columns in all four groups
+and should keep all 16 tiles. Both results should have shape `16 × 32`,
+256 nonzeros, and sum 160.
+
+- `rhs_tile_fraction` is the fraction of RHS tiles kept by SPA.
+  `rhs_packed_bytes` includes tile padding. Compare it with
+  `rhs_dense_bytes`, the size of the unpadded dense buffer.
+- `spa` measures sparsity analysis and schedule construction, and `pack`
+  measures host packing. `first-result` includes setup and the first run.
+  `whole-multiply` subtracts Spruce's measured compiler phases.
+- `prepared-multiply` includes copies to and from the GPU and, for Spruce,
+  output reconstruction. `gpu-execution` measures the operation with CUDA
+  events. The byte counts describe the buffers transferred, independent of
+  the kernel's memory traffic.
+
+The executables take `--warmup N` and `--iterations N` (defaults 5 and 30).
+Input generation and the result summary are outside the repeated timers.
+
+- TACO uses CSR for `A` and dense buffers for `B` and the result, all in FP32
+  on the CPU. It reports compile and assembly times separately. Its
+  `prepared-multiply` includes CPU compute and copying the dense result.
+- Nacho uses the existing generated FP32 CUDA SpGEMM kernel. It encodes every
+  element of `B` in CSR and reports the bytes for that encoding, including
+  indices and row offsets. Its `whole-multiply` includes upload, the generated
+  routine, CSR download, and expansion to a dense result. Configure
+  `SPRUCE_NACHO_SOURCE_DIR` as for `nacho-spgemm` to build it.
+
+For a cold compilation comparison, use Spruce's `--jit` and the Triton SpMM
+compiler entry point. Triton generates a kernel with CSR `A`, dense FP16
+`B` and output, and FP32 accumulation. Add `--load` on the target GPU to
+include cubin loading. Set `SPRUCE_ENABLE_TRITON=ON` to build the
+`triton-spmm` cubin target.
+
+```sh
+build/bin/spruce-spmm --jit eval/data/spmm_clustered.mtx 32
+python -B eval/triton_spmm.py --jit --arch 86
+```
+
 ## SpGEMM runtime
 
 From the repository root, run the native executables on the same pair of

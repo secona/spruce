@@ -3,10 +3,16 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_executable(spruce-spgemm spgemm/spruce_spgemm.cpp)
 target_link_libraries(spruce-spgemm PRIVATE Spruce)
 
+add_executable(spruce-spmm spmm/spruce_spmm.cpp)
+target_link_libraries(spruce-spmm PRIVATE Spruce)
+
 add_executable(spruce-mttkrp mttkrp/spruce_mttkrp.cpp)
 target_link_libraries(spruce-mttkrp PRIVATE Spruce)
 
 if(TARGET CUDA::cudart AND TARGET CUDA::cusparse)
+  add_executable(cusparse-spmm spmm/cusparse_spmm.cpp)
+  target_link_libraries(cusparse-spmm PRIVATE CUDA::cudart CUDA::cusparse Spruce)
+
   add_executable(cusparse-spgemm spgemm/cusparse_spgemm.cpp)
   target_link_libraries(cusparse-spgemm PRIVATE
     CUDA::toolkit CUDA::cudart CUDA::cusparse taco Spruce)
@@ -15,7 +21,10 @@ endif()
 add_executable(taco-spgemm spgemm/taco_spgemm.cpp)
 target_link_libraries(taco-spgemm PRIVATE taco CUDA::toolkit Spruce)
 
-set(SPRUCE_NACHO_SOURCE_DIR "" CACHE PATH "Nacho checkout for nacho-spgemm")
+add_executable(taco-spmm spmm/taco_spmm.cpp)
+target_link_libraries(taco-spmm PRIVATE taco)
+
+set(SPRUCE_NACHO_SOURCE_DIR "" CACHE PATH "Nacho checkout for the benchmarks")
 if(SPRUCE_NACHO_SOURCE_DIR)
   set(SPRUCE_NACHO_COMPILER "${SPRUCE_NACHO_SOURCE_DIR}/build/compiler"
     CACHE FILEPATH "Built Nacho compiler")
@@ -39,22 +48,29 @@ if(SPRUCE_NACHO_SOURCE_DIR)
     COMMAND "${SPRUCE_NACHO_COMPILER}" --kernels spgemm --output-dir "${nacho_generated}"
     DEPENDS "${SPRUCE_NACHO_COMPILER}"
     VERBATIM)
-  add_executable(nacho-spgemm spgemm/nacho_spgemm.cu
+  add_library(spruce-nacho-spgemm-kernel STATIC
     "${nacho_generated}/spgemm_gpu.cu" "${nacho_generated}/spgemm_gpu.h")
-  # Use C++17 so nvcc can compile the TACO headers included by Common.h.
-  set_target_properties(nacho-spgemm PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED ON)
-  target_include_directories(nacho-spgemm PRIVATE
+  target_include_directories(spruce-nacho-spgemm-kernel PUBLIC
     "${nacho_generated}" "${SPRUCE_NACHO_SOURCE_DIR}/runtime")
-  target_compile_options(nacho-spgemm PRIVATE
-    "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--extended-lambda>")
-  target_link_libraries(nacho-spgemm PRIVATE CUDA::toolkit CUDA::cudart taco Spruce)
+  target_link_libraries(spruce-nacho-spgemm-kernel PRIVATE CUDA::cudart)
+  foreach(operation IN ITEMS spgemm spmm)
+    add_executable(nacho-${operation} "${operation}/nacho_${operation}.cu")
+    target_link_libraries(nacho-${operation} PRIVATE
+      spruce-nacho-spgemm-kernel CUDA::toolkit CUDA::cudart Spruce)
+  endforeach()
+  # Use C++17 so nvcc can compile the TACO headers included by Common.h.
+  foreach(target IN ITEMS spruce-nacho-spgemm-kernel nacho-spgemm nacho-spmm)
+    set_target_properties(${target} PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED ON)
+    target_compile_options(${target} PRIVATE
+      "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--extended-lambda>")
+  endforeach()
 endif()
 
 option(SPRUCE_ENABLE_TRITON "Build the Triton matrix multiplication kernels" OFF)
 if(SPRUCE_ENABLE_TRITON)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   set(SPRUCE_TRITON_ARCH "86" CACHE STRING "CUDA compute capability for Triton")
-  foreach(triton_source IN ITEMS triton_matmul.py spgemm/triton_spgemm.py)
+  foreach(triton_source IN ITEMS triton_matmul.py triton_spmm.py spgemm/triton_spgemm.py)
     get_filename_component(triton_name "${triton_source}" NAME_WE)
     string(REPLACE "_" "-" triton_target "${triton_name}")
     set(triton_binary "${CMAKE_CURRENT_BINARY_DIR}/${triton_target}-sm${SPRUCE_TRITON_ARCH}.cubin")

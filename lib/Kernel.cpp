@@ -184,6 +184,12 @@ Kernel::DeviceMemory Kernel::getDeviceMemory() const {
   return compiled ? compiled->getDeviceMemory() : DeviceMemory{};
 }
 
+size_t Kernel::getInputBytes(size_t operand) const {
+  if (!compiled)
+    throw std::logic_error("kernel must be compiled before querying an input");
+  return compiled->inputs.at(operand).getBytesize();
+}
+
 Timing Kernel::run() { return run(nullptr); }
 
 Timing Kernel::run(std::vector<__half> &result) { return run(&result); }

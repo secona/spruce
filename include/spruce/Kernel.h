@@ -79,6 +79,8 @@ public:
   Timing runTimed(std::vector<__half> &result);
   /// Device bytes allocated for tile data and coordinate metadata.
   DeviceMemory getDeviceMemory() const;
+  /// Packed device bytes for one input in the compiled layout.
+  size_t getInputBytes(size_t operand) const;
 };
 
 } // namespace spruce

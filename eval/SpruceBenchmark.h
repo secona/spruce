@@ -7,6 +7,19 @@
 
 namespace spruce::eval {
 
+inline void printDenseProduct(int rows, int cols,
+                              const std::vector<__half> &result) {
+  std::size_t nnz = 0;
+  double sum = 0;
+  for (__half value : result) {
+    float entry = __half2float(value);
+    nnz += entry != 0.0f;
+    sum += entry;
+  }
+  std::cout << rows << 'x' << cols << " nonzero=" << nnz << " sum=" << sum
+            << '\n';
+}
+
 template <std::size_t Count>
 void benchmarkSpruce(const BenchmarkOptions<Count> &options, Kernel &kernel,
                      int rows, int cols, std::string_view dimensions) {
@@ -56,15 +69,7 @@ void benchmarkSpruce(const BenchmarkOptions<Count> &options, Kernel &kernel,
   timings.add("first-result", *firstResult);
   timings.add("whole-multiply", *firstResult - compilerTime);
 
-  std::size_t nnz = 0;
-  double sum = 0;
-  for (__half value : result) {
-    float entry = __half2float(value);
-    nnz += entry != 0.0f;
-    sum += entry;
-  }
-  std::cout << rows << 'x' << cols << " nonzero=" << nnz << " sum=" << sum
-            << '\n';
+  printDenseProduct(rows, cols, result);
   std::cout << "backend=spruce device=cuda dtype=fp16 output=dense\n";
   timings.print();
 }
