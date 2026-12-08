@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -116,15 +117,16 @@ public:
   }
 
   void print() const {
+    std::cout << "phase,median_ms,min_ms,max_ms,samples\n";
+    std::cout << std::setprecision(9);
     for (const auto &[phase, values] : samples) {
       auto sorted = values;
       std::sort(sorted.begin(), sorted.end());
       const std::size_t middle = sorted.size() / 2;
       const double median =
           (sorted[(sorted.size() - 1) / 2] + sorted[middle]) / 2;
-      std::cout << "phase=" << phase << " median_ms=" << median
-                << " min_ms=" << sorted.front() << " max_ms=" << sorted.back()
-                << " n=" << sorted.size() << '\n';
+      std::cout << phase << ',' << median << ',' << sorted.front() << ','
+                << sorted.back() << ',' << sorted.size() << '\n';
     }
   }
 };

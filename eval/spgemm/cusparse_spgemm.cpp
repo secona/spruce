@@ -100,10 +100,12 @@ int main(int, char **argv) try {
     }
 
     const auto gpu = timer.stop();
+    sample.emplace_back("gpu-operation", gpu);
     result = nnz == 0 ? emptyProduct(a, b) : dC.download(rows, cols, nnz);
 
     return sample;
   });
+  timings.print();
 } catch (const std::exception &error) {
   std::cerr << error.what() << '\n';
   return 1;

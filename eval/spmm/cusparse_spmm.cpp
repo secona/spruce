@@ -74,6 +74,7 @@ int main(int, char **argv) try {
         handle.get(), op, op, &alpha, matA.get(), matB.get(), &beta, matC.get(),
         CUDA_R_32F, alg, workspace.get()));
     const double gpu = timer.stop();
+    sample.emplace_back("gpu-operation", gpu);
 
     // -- Copy back SpMM result to host.
     checkCuda(cudaMemcpy(result.data(), dC.get(), result.size() * sizeof(__half),
@@ -81,6 +82,7 @@ int main(int, char **argv) try {
 
     return sample;
   });
+  timings.print();
 } catch (const std::exception &error) {
   std::cerr << error.what() << '\n';
   return 1;

@@ -5,13 +5,13 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 # ------------------------------------------------------------------------------
 
 add_executable(spruce-spgemm spgemm/spruce_spgemm.cpp)
-target_link_libraries(spruce-spgemm PRIVATE Spruce)
+target_link_libraries(spruce-spgemm PRIVATE Spruce CUDA::cudart)
 
 add_executable(spruce-spmm spmm/spruce_spmm.cpp)
-target_link_libraries(spruce-spmm PRIVATE Spruce)
+target_link_libraries(spruce-spmm PRIVATE Spruce CUDA::cudart)
 
 add_executable(spruce-mttkrp mttkrp/spruce_mttkrp.cpp)
-target_link_libraries(spruce-mttkrp PRIVATE Spruce)
+target_link_libraries(spruce-mttkrp PRIVATE Spruce CUDA::cudart)
 
 # ------------------------------------------------------------------------------
 # cuSPARSE

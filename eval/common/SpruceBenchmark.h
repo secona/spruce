@@ -26,19 +26,23 @@ void benchmarkSpruce(int warmup, int iterations, Kernel &kernel, int rows,
 
   BenchmarkResults timings;
   std::vector<__half> result;
-  benchmark(warmup, iterations, timings, [&] {
-    BenchmarkSample sample;
+  {
+    auto guard = kernel.makeCtxCurrent();
+    CudaEventTimer timer;
+    benchmark(warmup, iterations, timings, [&] {
+      BenchmarkSample sample;
 
-    {
-      auto guard = kernel.makeCtxCurrent();
       kernel.upload();
+      timer.start();
       kernel.launch();
+      sample.emplace_back("gpu-operation", timer.stop());
       kernel.download();
       kernel.unpack(result);
-    }
 
-    return sample;
-  });
+      return sample;
+    });
+  }
+  timings.print();
 }
 
 } // namespace spruce::eval
