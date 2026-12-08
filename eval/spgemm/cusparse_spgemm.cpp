@@ -38,7 +38,7 @@ CuSparseSpMat createCSR(int rows, int cols, std::size_t nnz,
   return CuSparseSpMat(matrix, cusparseDestroySpMat);
 }
 
-CSRMatrix spgemm(const CSRMatrix &a, const CSRMatrix &b, spruce::CudaEventTimer &timer,
+CSRMatrix spgemm(const CSRMatrix &a, const CSRMatrix &b, spruce::eval::CudaEventTimer &timer,
                  BenchmarkSample &sample) {
   constexpr float alpha = 1.0f;
   constexpr float beta = 0.0f;

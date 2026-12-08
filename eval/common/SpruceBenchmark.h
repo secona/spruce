@@ -33,17 +33,13 @@ void benchmarkSpruce(const BenchmarkOptions<Count> &options, Kernel &kernel,
   if (!options.jit) {
     benchmark(options, timings, [&] {
       const auto start = BenchmarkClock::now();
-      const auto phases = kernel.runTimed(result);
+      kernel.run(&result);
       const auto stop = BenchmarkClock::now();
       if (!firstResult)
         firstResult = elapsedMilliseconds(setupStart, stop);
-      BenchmarkSample sample;
-      sample.reserve(phases.getEntries().size() + 1);
-      for (const auto &[label, milliseconds] : phases.getEntries())
-        sample.emplace_back(label, milliseconds);
-      sample.emplace_back("prepared-multiply",
-                          elapsedMilliseconds(start, stop));
-      return sample;
+      return BenchmarkSample{
+          {"prepared-multiply", elapsedMilliseconds(start, stop)},
+      };
     });
   }
 

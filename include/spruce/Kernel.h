@@ -33,8 +33,6 @@ private:
     CUdeviceptr schedule = 0;
     CUmodule module = nullptr;
     CUfunction function = nullptr;
-    CUevent launchStart = nullptr;
-    CUevent launchStop = nullptr;
 
     Compiled(TileLayout layout, std::vector<std::vector<__half>> packedInputs);
     ~Compiled();
@@ -46,7 +44,9 @@ private:
     void upload();
 
     /// Launch the kernel.
-    void launch(Timing *deviceTiming);
+    void launch();
+    void download();
+    void unpack(std::vector<__half> &result) const;
 
     DeviceMemory getDeviceMemory() const;
   };
@@ -60,8 +60,6 @@ private:
   CUcontext context = nullptr;
   std::unique_ptr<Compiled> compiled;
 
-  Timing run(std::vector<__half> *result, bool timeDevice = false);
-
 public:
   Kernel(std::string einsum, std::vector<Tensor> ins, TileSizes tileSizes = {});
   Kernel(const Kernel &) = delete;
@@ -71,14 +69,13 @@ public:
 
   /// Compiles and packs the current operand values. Recompile after edits.
   Timing compile();
-  /// Launches the compiled kernel.
-  Timing run();
-  /// Also reconstructs the result in row-major order.
-  Timing run(std::vector<__half> &result);
-  /// Reconstructs the result and measures the launch with CUDA events.
-  Timing runTimed(std::vector<__half> &result);
+
+  /// Runs the compiled kernel and reconstructs the row-major result if requested.
+  void run(std::vector<__half> *result = nullptr);
+
   /// Device bytes allocated for tile data and coordinate metadata.
   DeviceMemory getDeviceMemory() const;
+
   /// Packed device bytes for one input in the compiled layout.
   size_t getInputBytes(size_t operand) const;
 };

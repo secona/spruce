@@ -51,7 +51,7 @@ int main(int argc, char **argv) try {
       b[size_t(row) * n + col] = __float2half(denseRhsValue(row, col));
 
   checkCuda(cudaSetDevice(0));
-  spruce::CudaEventTimer timer;
+  spruce::eval::CudaEventTimer timer;
   const auto setupStart = BenchmarkClock::now();
   std::vector<__half> result(size_t(m) * n);
   auto offsets = allocateDevice<int>(a.rowOffsets.size());

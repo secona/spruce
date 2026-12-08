@@ -11,11 +11,6 @@
 
 namespace spruce::eval {
 
-inline void checkCuda(cudaError_t status) {
-  if (status != cudaSuccess)
-    throw std::runtime_error(cudaGetErrorString(status));
-}
-
 struct DeviceFree {
   void operator()(void *ptr) const { cudaFree(ptr); }
 };
@@ -44,6 +39,23 @@ std::vector<T> download(const T *device, std::size_t count) {
     checkCuda(cudaMemcpy(host.data(), device, count * sizeof(T),
                          cudaMemcpyDeviceToHost));
   return host;
+}
+
+struct DeviceCSR {
+  DevicePtr<int> rowOffsets;
+  DevicePtr<int> colIndices;
+  DevicePtr<float> values;
+
+  CSRMatrix download(int rows, int cols, std::size_t nnz) const {
+    return {rows, cols, eval::download(rowOffsets.get(), std::size_t(rows) + 1),
+            eval::download(colIndices.get(), nnz),
+            eval::download(values.get(), nnz)};
+  }
+};
+
+inline DeviceCSR uploadCSR(const CSRMatrix &matrix) {
+  return {upload(matrix.rowOffsets), upload(matrix.colIndices),
+          upload(matrix.values)};
 }
 
 } // namespace spruce::eval

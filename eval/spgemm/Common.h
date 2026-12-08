@@ -43,23 +43,6 @@ inline void printProduct(const CSRMatrix &result) {
             << " stored=" << result.values.size() << " sum=" << sum << '\n';
 }
 
-struct DeviceCSR {
-  DevicePtr<int> rowOffsets;
-  DevicePtr<int> colIndices;
-  DevicePtr<float> values;
-
-  CSRMatrix download(int rows, int cols, std::size_t nnz) const {
-    return {rows, cols, eval::download(rowOffsets.get(), std::size_t(rows) + 1),
-            eval::download(colIndices.get(), nnz),
-            eval::download(values.get(), nnz)};
-  }
-};
-
-inline DeviceCSR uploadCSR(const CSRMatrix &matrix) {
-  return {upload(matrix.rowOffsets), upload(matrix.colIndices),
-          upload(matrix.values)};
-}
-
 template <typename Multiply>
 void benchmarkCUDA(const BenchmarkOptions<2> &options, const char *backend,
                    Multiply multiply) {

@@ -1,12 +1,13 @@
 #pragma once
 
-#include "Common.h"
+#include "./Benchmark.h"
+#include "./MatrixBenchmark.h"
 #include "spgemm_gpu.h"
 
 namespace spruce::eval {
 
 inline CSRMatrix nachoMultiply(const CSRMatrix &a, const CSRMatrix &b,
-                               spruce::CudaEventTimer &timer,
+                               spruce::eval::CudaEventTimer &timer,
                                BenchmarkSample &sample) {
   const auto uploadStart = BenchmarkClock::now();
   auto dA = uploadCSR(a);

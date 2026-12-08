@@ -11,7 +11,7 @@ using namespace spruce;
 static std::vector<__half> runKernel(Kernel &kernel) {
   kernel.compile();
   std::vector<__half> result;
-  kernel.run(result);
+  kernel.run(&result);
   return result;
 }
 
@@ -150,7 +150,7 @@ void testRecompile() {
   assert(result == expected);
 
   data.insert({16}, -2.0f);
-  kernel.run(result);
+  kernel.run(&result);
   assert(result == expected);
 
   result = runKernel(kernel);

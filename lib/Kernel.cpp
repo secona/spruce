@@ -21,10 +21,6 @@ Kernel::Compiled::Compiled(TileLayout layout,
 }
 
 Kernel::Compiled::~Compiled() {
-  if (launchStart)
-    cuEventDestroy(launchStart);
-  if (launchStop)
-    cuEventDestroy(launchStop);
   if (schedule)
     cuMemFree(schedule);
   if (module)
@@ -55,13 +51,10 @@ void Kernel::Compiled::upload() {
     input.upload(packed);
 }
 
-void Kernel::Compiled::launch(Timing *deviceTiming) {
+void Kernel::Compiled::launch() {
   unsigned gridSize = layout.getGridSize();
-  if (!gridSize) {
-    if (deviceTiming)
-      deviceTiming->record("gpu-execution", 0);
+  if (!gridSize)
     return;
-  }
 
   // Match the entry signature in CodegenTiles::genModule().
   llvm::SmallVector<CUdeviceptr> pointers;
@@ -74,14 +67,6 @@ void Kernel::Compiled::launch(Timing *deviceTiming) {
   for (auto &pointer : pointers)
     args.push_back(&pointer);
 
-  if (deviceTiming) {
-    if (!launchStart)
-      CHECK_CUDA(cuEventCreate(&launchStart, CU_EVENT_DEFAULT));
-    if (!launchStop)
-      CHECK_CUDA(cuEventCreate(&launchStop, CU_EVENT_DEFAULT));
-    CHECK_CUDA(cuEventRecord(launchStart, nullptr));
-  }
-
   CHECK_CUDA(cuLaunchKernel(function,       // function
                             gridSize, 1, 1, // grid dims
                             1, 1, 1, // block dims: unused, must be (1, 1, 1)
@@ -90,18 +75,12 @@ void Kernel::Compiled::launch(Timing *deviceTiming) {
                             args.data(), // kernel arguments
                             nullptr      // extra params
                             ));
+}
 
-  if (deviceTiming) {
-    CHECK_CUDA(cuEventRecord(launchStop, nullptr));
-    CHECK_CUDA(cuEventSynchronize(launchStop));
+void Kernel::Compiled::download() { output.download(packedOutput); }
 
-    float milliseconds;
-    CHECK_CUDA(cuEventElapsedTime(&milliseconds, launchStart, launchStop));
-
-    deviceTiming->record("gpu-execution", milliseconds);
-  } else {
-    CHECK_CUDA(cuStreamSynchronize(nullptr));
-  }
+void Kernel::Compiled::unpack(std::vector<__half> &result) const {
+  result = layout.spa.output.unpack(packedOutput);
 }
 
 Kernel::DeviceMemory Kernel::Compiled::getDeviceMemory() const {
@@ -190,42 +169,21 @@ size_t Kernel::getInputBytes(size_t operand) const {
   return compiled->inputs.at(operand).getBytesize();
 }
 
-Timing Kernel::run() { return run(nullptr); }
-
-Timing Kernel::run(std::vector<__half> &result) { return run(&result); }
-
-Timing Kernel::runTimed(std::vector<__half> &result) {
-  return run(&result, true);
-}
-
-Timing Kernel::run(std::vector<__half> *result, bool timeDevice) {
+void Kernel::run(std::vector<__half> *result) {
   if (!compiled)
     throw std::logic_error("kernel must be compiled before it can run");
 
-  Timing t(timeDevice ? 5 : 4);
   CurrentContextGuard current(context);
 
-  t.start("upload");
   compiled->upload();
-  if (timeDevice)
-    CHECK_CUDA(cuStreamSynchronize(nullptr));
-  t.end("upload");
 
-  t.start("launch");
-  compiled->launch(timeDevice ? &t : nullptr);
-  t.end("launch");
+  compiled->launch();
+  CHECK_CUDA(cuStreamSynchronize(nullptr));
 
-  t.start("memcpy");
-  compiled->output.download(compiled->packedOutput);
-  t.end("memcpy");
+  compiled->download();
 
-  if (result) {
-    t.start("unpack");
-    *result = compiled->layout.spa.output.unpack(compiled->packedOutput);
-    t.end("unpack");
-  }
-
-  return t;
+  if (result)
+    compiled->unpack(*result);
 }
 
 } // namespace spruce

@@ -30,8 +30,8 @@ and should keep all 16 tiles. Both results should have shape `16 × 32`,
   measures host packing. `first-result` includes setup and the first run.
   `whole-multiply` subtracts Spruce's measured compiler phases.
 - `prepared-multiply` includes copies to and from the GPU and, for Spruce,
-  output reconstruction. `gpu-execution` measures the operation with CUDA
-  events. The byte counts describe the buffers transferred, independent of
+  output reconstruction. Use Nsight Compute for Spruce kernel profiling.
+  The byte counts describe the buffers transferred, independent of
   the kernel's memory traffic.
 
 The executables take `--warmup N` and `--iterations N` (defaults 5 and 30).
@@ -82,9 +82,10 @@ outside the timers.
   or a compiled and assembled TACO tensor. Spruce still uploads, downloads,
   and unpacks each result. TACO measures its CPU compute and CSR copy, and
   reports assembly separately.
-- **GPU time** uses CUDA events on the default stream. Spruce reports the
-  launch interval. cuSPARSE reports the interval from the first workspace
-  query through CSR output, and Nacho reports the generated routine.
+- **GPU time** uses CUDA events on the default stream for cuSPARSE and Nacho.
+  cuSPARSE reports the interval from the first workspace query through CSR
+  output, and Nacho reports the generated routine. Use Nsight Compute for
+  Spruce kernel profiling.
   These intervals can include gaps between GPU kernels.
 
 Spruce returns dense FP16. cuSPARSE and Nacho return FP32 CSR on the GPU,

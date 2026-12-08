@@ -1,6 +1,9 @@
+#pragma once
+
 #include <cuda_runtime_api.h>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
 
 namespace spruce::eval {
 

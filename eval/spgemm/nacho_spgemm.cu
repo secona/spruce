@@ -1,4 +1,5 @@
 #include "../common/NachoBenchmark.h"
+#include "Common.h"
 
 using namespace spruce::eval;
 

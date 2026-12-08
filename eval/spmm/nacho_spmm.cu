@@ -30,7 +30,7 @@ int main(int argc, char **argv) try {
   }
   b.rowOffsets[k] = static_cast<int>(rhsSize);
 
-  std::optional<spruce::CudaEventTimer> timer;
+  std::optional<spruce::eval::CudaEventTimer> timer;
   if (!a.values.empty()) {
     checkCuda(cudaSetDevice(0));
     timer.emplace();
