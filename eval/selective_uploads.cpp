@@ -1,7 +1,7 @@
 #include "spruce/CUDA.h"
 #include "spruce/TileTransfer.h"
 #include "spruce/Timing.h"
-#include "../common/CommonSupport.h"
+#include "common/CommonSupport.h"
 #include "llvm/ADT/ScopeExit.h"
 
 #include <iostream>

@@ -8,11 +8,9 @@ namespace spruce::eval {
 inline CSRMatrix nachoMultiply(const CSRMatrix &a, const CSRMatrix &b,
                                spruce::eval::CudaEventTimer &timer,
                                BenchmarkSample &sample) {
-  const auto uploadStart = BenchmarkClock::now();
   auto dA = uploadCSR(a);
   auto dB = uploadCSR(b);
   checkCuda(cudaStreamSynchronize(nullptr));
-  const auto upload = elapsedMilliseconds(uploadStart);
 
   auto aNnz = static_cast<int>(a.values.size());
   auto bNnz = static_cast<int>(b.values.size());
@@ -23,7 +21,6 @@ inline CSRMatrix nachoMultiply(const CSRMatrix &a, const CSRMatrix &b,
       b.rows,          b.cols, dB.rowOffsets.get(), bNnz, dB.colIndices.get(),
       dB.values.get(), bNnz};
 
-  const auto multiplyStart = BenchmarkClock::now();
   timer.start();
   // Match the launch defaults of Nacho's SpGEMM binding.
   auto result = spgemm::spgemm_gpu_i32_f32(lhs, rhs, 256, 256);
@@ -32,16 +29,10 @@ inline CSRMatrix nachoMultiply(const CSRMatrix &a, const CSRMatrix &b,
                DevicePtr<float>(result.values)};
   checkCuda(cudaGetLastError());
   const auto gpu = timer.stop();
-  const auto downloadStart = BenchmarkClock::now();
   auto output =
       dC.download(result.dim_i_size, result.dim_k_size, result.dim_k_length);
-  const auto download = elapsedMilliseconds(downloadStart);
 
-  sample.emplace_back("input-upload", upload);
-  sample.emplace_back("multiply-host",
-                      elapsedMilliseconds(multiplyStart, downloadStart));
   sample.emplace_back("gpu-operation", gpu);
-  sample.emplace_back("output-download", download);
   return output;
 }
 

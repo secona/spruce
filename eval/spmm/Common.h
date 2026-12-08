@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../common/CommonSupport.h"
+
 #include <vector>
 #include <iostream>
 

@@ -72,6 +72,10 @@ struct CSRMatrix {
   std::vector<float> values;
 };
 
+inline CSRMatrix emptyProduct(const CSRMatrix &a, const CSRMatrix &b) {
+  return {a.rows, b.cols, std::vector<int>(std::size_t(a.rows) + 1), {}, {}};
+}
+
 template <typename T> CSRMatrix copyCSR(const taco::Tensor<T> &tensor) {
   int *rowOffsets, *colIndices;
   T *values;

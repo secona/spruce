@@ -4,3 +4,6 @@
 [submodule "third_party/taco"]
 	path = third_party/taco
 	url = https://github.com/tensor-compiler/taco
+[submodule "eval/nacho"]
+	path = eval/nacho
+	url = https://github.com/rootjalex/nacho.git
