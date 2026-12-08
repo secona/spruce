@@ -3,6 +3,14 @@
 
 namespace spruce {
 
+namespace {
+
+inline float denseRhsValue(int row, int col) {
+  return 0.25f * (1 + (row % 4 + col % 4) % 4);
+}
+
+} // namespace
+
 // -----------------------------------------------------------------------------
 // Tensor
 // -----------------------------------------------------------------------------
@@ -19,6 +27,14 @@ void Tensor::read(const std::string &path) {
   for (const auto &[coord, value] : source)
     data.insert(coord.toVector(), static_cast<float>(value));
   data.pack();
+}
+
+void Tensor::fillDensely() {
+  auto d = getData();
+  for (int row = 0; row < getSizes()[0]; ++row)
+    for (int col = 0; col < getSizes()[1]; ++col)
+      d.insert({row, col}, denseRhsValue(row, col));
+  d.pack();
 }
 
 std::vector<__half> Tensor::densifyHalfPrecision(bool colMajor) const {

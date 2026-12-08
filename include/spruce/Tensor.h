@@ -18,6 +18,8 @@ public:
   /// Read a sparse tensor in a file format supported by TACO, such as MTX or TNS.
   void read(const std::string &path);
 
+  void fillDensely();
+
   llvm::StringRef getName() const { return name; }
 
   const std::vector<int> &getSizes() const { return data.getDimensions(); }
