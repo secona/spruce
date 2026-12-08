@@ -169,21 +169,18 @@ size_t Kernel::getInputBytes(size_t operand) const {
   return compiled->inputs.at(operand).getBytesize();
 }
 
-void Kernel::run(std::vector<__half> *result) {
-  if (!compiled)
-    throw std::logic_error("kernel must be compiled before it can run");
-
-  CurrentContextGuard current(context);
-
-  compiled->upload();
-
+void Kernel::upload() { compiled->upload(); }
+void Kernel::launch() {
   compiled->launch();
   CHECK_CUDA(cuStreamSynchronize(nullptr));
+}
+void Kernel::download() { compiled->download(); }
+void Kernel::unpack(std::vector<__half> &result) const {
+  compiled->unpack(result);
+}
 
-  compiled->download();
-
-  if (result)
-    compiled->unpack(*result);
+CurrentContextGuard Kernel::makeCtxCurrent() const {
+  return CurrentContextGuard(context);
 }
 
 } // namespace spruce

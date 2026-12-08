@@ -8,11 +8,21 @@
 
 using namespace spruce;
 
+static std::vector<__half> runCompiledKernel(Kernel &kernel) {
+  std::vector<__half> result;
+  {
+    auto guard = kernel.makeCtxCurrent();
+    kernel.upload();
+    kernel.launch();
+    kernel.download();
+  }
+  kernel.unpack(result);
+  return result;
+}
+
 static std::vector<__half> runKernel(Kernel &kernel) {
   kernel.compile();
-  std::vector<__half> result;
-  kernel.run(&result);
-  return result;
+  return runCompiledKernel(kernel);
 }
 
 void testMatmul() {
@@ -150,7 +160,7 @@ void testRecompile() {
   assert(result == expected);
 
   data.insert({16}, -2.0f);
-  kernel.run(&result);
+  result = runCompiledKernel(kernel);
   assert(result == expected);
 
   result = runKernel(kernel);

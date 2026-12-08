@@ -3,6 +3,7 @@
 #include "./Benchmark.h"
 #include "spruce/Kernel.h"
 
+#include <cuda.h>
 #include <optional>
 
 namespace spruce::eval {
@@ -33,7 +34,13 @@ void benchmarkSpruce(const BenchmarkOptions<Count> &options, Kernel &kernel,
   if (!options.jit) {
     benchmark(options, timings, [&] {
       const auto start = BenchmarkClock::now();
-      kernel.run(&result);
+      {
+        auto guard = kernel.makeCtxCurrent();
+        kernel.upload();
+        kernel.launch();
+        kernel.download();
+        kernel.unpack(result);
+      }
       const auto stop = BenchmarkClock::now();
       if (!firstResult)
         firstResult = elapsedMilliseconds(setupStart, stop);

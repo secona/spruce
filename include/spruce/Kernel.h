@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spruce/CUDA.h"
 #include "spruce/CodegenTiles.h"
 #include "spruce/SparsityPropagation.h"
 #include "spruce/TileTransfer.h"
@@ -70,8 +71,12 @@ public:
   /// Compiles and packs the current operand values. Recompile after edits.
   Timing compile();
 
-  /// Runs the compiled kernel and reconstructs the row-major result if requested.
-  void run(std::vector<__half> *result = nullptr);
+  void upload();
+  void launch();
+  void download();
+  void unpack(std::vector<__half> &result) const;
+
+  [[nodiscard]] CurrentContextGuard makeCtxCurrent() const;
 
   /// Device bytes allocated for tile data and coordinate metadata.
   DeviceMemory getDeviceMemory() const;
