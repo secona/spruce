@@ -10,10 +10,10 @@ result, and FP32 accumulation.
 
 ```sh
 for layout in clustered spread; do
-  build/bin/spruce-spmm "eval/data/spmm_${layout}.mtx" 32
-  build/bin/cusparse-spmm "eval/data/spmm_${layout}.mtx" 32
-  build/bin/taco-spmm "eval/data/spmm_${layout}.mtx" 32
-  build/bin/nacho-spmm "eval/data/spmm_${layout}.mtx" 32
+  build/bin/spruce-spmm 5 30 "eval/data/spmm_${layout}.mtx" 32
+  build/bin/cusparse-spmm 5 30 "eval/data/spmm_${layout}.mtx" 32
+  build/bin/taco-spmm 5 30 "eval/data/spmm_${layout}.mtx" 32
+  build/bin/nacho-spmm 5 30 "eval/data/spmm_${layout}.mtx" 32
 done
 ```
 
@@ -34,8 +34,9 @@ and should keep all 16 tiles. Both results should have shape `16 × 32`,
   The byte counts describe the buffers transferred, independent of
   the kernel's memory traffic.
 
-The executables take `--warmup N` and `--iterations N` (defaults 5 and 30).
-Input generation and the result summary are outside the repeated timers.
+Each runtime executable takes `WARMUP ITERATIONS` as its first two arguments.
+Use `0` for no warmup; iterations must be positive. Input generation and the
+result summary are outside the repeated timers.
 
 - TACO uses CSR for `A` and dense buffers for `B` and the result, all in FP32
   on the CPU. It reports compile and assembly times separately. Its
@@ -46,28 +47,27 @@ Input generation and the result summary are outside the repeated timers.
   routine, CSR download, and expansion to a dense result. Configure
   `SPRUCE_NACHO_SOURCE_DIR` as for `nacho-spgemm` to build it.
 
-For a cold compilation comparison, use Spruce's `--jit` and the Triton SpMM
-compiler entry point. Triton generates a kernel with CSR `A`, dense FP16
+For a cold compilation comparison, use the Triton SpMM compiler entry point.
+Triton generates a kernel with CSR `A`, dense FP16
 `B` and output, and FP32 accumulation. Add `--load` on the target GPU to
 include cubin loading. Set `SPRUCE_ENABLE_TRITON=ON` to build the
 `triton-spmm` cubin target.
 
 ```sh
-build/bin/spruce-spmm --jit eval/data/spmm_clustered.mtx 32
 python -B eval/triton_spmm.py --jit --arch 86
 ```
 
 ## SpGEMM runtime
 
 From the repository root, run the native executables on the same pair of
-Matrix Market files. Each takes `--warmup N` and `--iterations N`, with
-defaults of 5 and 30.
+Matrix Market files. Each takes `WARMUP ITERATIONS` first. Use `0` for no
+warmup; iterations must be positive.
 
 ```sh
-build/bin/spruce-spgemm eval/data/a.mtx eval/data/b.mtx
-build/bin/cusparse-spgemm eval/data/a.mtx eval/data/b.mtx
-build/bin/nacho-spgemm eval/data/a.mtx eval/data/b.mtx
-build/bin/taco-spgemm eval/data/a.mtx eval/data/b.mtx
+build/bin/spruce-spgemm 5 30 eval/data/a.mtx eval/data/b.mtx
+build/bin/cusparse-spgemm 5 30 eval/data/a.mtx eval/data/b.mtx
+build/bin/nacho-spgemm 5 30 eval/data/a.mtx eval/data/b.mtx
+build/bin/taco-spgemm 5 30 eval/data/a.mtx eval/data/b.mtx
 ```
 
 The output gives the median, minimum, maximum, and sample count for each
@@ -102,28 +102,23 @@ The largest coordinate on each axis determines the tensor shape. Pass `B`
 and `C` as real Matrix Market files.
 
 ```sh
-build/bin/spruce-mttkrp --warmup 0 --iterations 1 \
+build/bin/spruce-mttkrp 0 1 \
   test/data/mttkrp/x.tns test/data/mttkrp/b.mtx test/data/mttkrp/c.mtx
 ```
 
 The example yields `17x2 nonzero=4 sum=28`. The executable uses the Spruce
-SpGEMM timing phases and also accepts `--jit` for a cold compilation sample.
+SpGEMM timing phases.
 
 ## Cold JIT
 
-Each `--jit` invocation produces one sample. Spruce disables the CUDA JIT
-cache and reports Tile IR generation and driver compilation/loading.
-Sparsity analysis, packing, and GPU buffer setup have separate timings.
-Triton compiles with a fresh temporary cache. Use `--load` on the same GPU
-to include Triton's cubin and function loading in the comparison.
+Triton compiles with a fresh temporary cache. Use `--load` on the same GPU to
+include Triton's cubin and function loading in the comparison.
 
 ```sh
 # Dense FP16 case with M=16, N=8, K=8.
-build/bin/spruce-spgemm --jit eval/data/a_ones.mtx eval/data/b_ones.mtx
 python -B eval/triton_matmul.py --jit --load --m 16 --n 8 --k 8
 
 # Sparse case. The Triton FP32 CSR numeric kernel is shape-generic.
-build/bin/spruce-spgemm --jit eval/data/a.mtx eval/data/b.mtx
 python -B eval/spgemm/triton_spgemm.py --jit --load
 ```
 
@@ -135,7 +130,7 @@ Its host symbolic pass is separate from compilation.
 ## Nsight Compute
 
 ```sh
-eval/run_ncu.sh --output ncu.log eval/data/a.mtx eval/data/b.mtx
+eval/run_ncu.sh --output ncu.log 0 1 eval/data/a.mtx eval/data/b.mtx
 python3 eval/parse_ncu.py ncu.log
 ```
 
@@ -161,4 +156,4 @@ Spruce
 ```
 
 For a timeline of launches and copies, use `nsys profile --trace=cuda` with
-one of the GPU executables and pass `--warmup 0 --iterations 1`.
+one of the GPU executables and pass `0 1` before the input paths.

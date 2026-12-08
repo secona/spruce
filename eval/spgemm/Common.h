@@ -1,43 +1,20 @@
 #pragma once
 
 #include "../common/CommonSupport.h"
-#include "../common/CommonSupport.h"
 
-#include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cuda_runtime_api.h>
 #include <iostream>
-#include <memory>
 #include <numeric>
-#include <optional>
-#include <stdexcept>
-#include <utility>
 #include <vector>
 
 namespace spruce::eval {
-
-inline BenchmarkOptions<2> benchmarkOptions(int argc, char **argv,
-                                            bool allowJit = false) {
-  return benchmarkOptions<2>(argc, argv, "A.mtx B.mtx", allowJit,
-                             {"./data/G11-real.mtx", "./data/G11-real.mtx"});
-}
-
-inline std::pair<CSRMatrix, CSRMatrix>
-readSpGEMMInputs(const std::array<const char *, 2> &paths) {
-  auto [aPath, bPath] = paths;
-  auto a = copyCSR(taco::Tensor<double>(taco::read(aPath, taco::CSR)));
-  auto b = copyCSR(taco::Tensor<double>(taco::read(bPath, taco::CSR)));
-  if (a.cols != b.rows)
-    throw std::invalid_argument("A's columns must match B's rows");
-  return {std::move(a), std::move(b)};
-}
 
 inline CSRMatrix emptyProduct(const CSRMatrix &a, const CSRMatrix &b) {
   return {a.rows, b.cols, std::vector<int>(std::size_t(a.rows) + 1), {}, {}};
 }
 
-inline void printProduct(const CSRMatrix &result) {
+inline void printSpGEMMProduct(const CSRMatrix &result) {
   double sum = std::accumulate(result.values.begin(), result.values.end(), 0.0);
   std::cout << result.rows << 'x' << result.cols
             << " stored=" << result.values.size() << " sum=" << sum << '\n';

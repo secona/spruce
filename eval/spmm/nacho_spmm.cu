@@ -1,23 +1,20 @@
 #include "../common/NachoBenchmark.h"
+#include "../common/CommonSupport.h"
 #include "Common.h"
 
-#include <limits>
+#include <memory>
 
 using namespace spruce::eval;
 
-int main(int argc, char **argv) try {
-  const auto options = benchmarkOptions<2>(argc, argv, "A.mtx N", false);
-  if (options.help)
-    return 0;
-  const auto [path, width] = options.paths;
-  const int n = spmmWidth(width);
-  const auto a = readSpmmLhs(path);
+int main(int, char **argv) try {
+  int warmup = strToInt(argv[1]);
+  int iterations = strToInt(argv[2]);
+  const char *path = argv[3];
+  const char *width = argv[4];
+  const int n = strToInt(width);
+  const auto a = copyCSR(taco::Tensor<double>(taco::read(path, taco::CSR)));
   const int m = a.rows, k = a.cols;
   const auto rhsSize = std::size_t(k) * n;
-  if (std::max({rhsSize, std::size_t(m) * n, a.values.size() * n}) >
-      static_cast<std::size_t>(std::numeric_limits<int>::max()))
-    throw std::invalid_argument("Nacho SpMM exceeds 32-bit indexing");
-
   // The existing Nacho kernel takes CSR for both operands.
   CSRMatrix b{k, n, std::vector<int>(std::size_t(k) + 1),
               std::vector<int>(rhsSize), std::vector<float>(rhsSize)};
@@ -38,7 +35,7 @@ int main(int argc, char **argv) try {
   std::vector<float> result;
   BenchmarkResults timings;
   std::optional<double> firstResult;
-  benchmark(options, timings, [&] {
+  benchmark(warmup, iterations, timings, [&] {
     BenchmarkSample sample;
     const auto start = BenchmarkClock::now();
     auto csr = timer ? nachoMultiply(a, b, *timer, sample) : emptyProduct(a, b);

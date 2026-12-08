@@ -3,11 +3,13 @@
 
 using namespace spruce::eval;
 
-int main(int argc, char **argv) try {
-  const auto options =
-      benchmarkOptions<3>(argc, argv, "X.tns B.mtx C.mtx", true);
+int main(int, char **argv) try {
+  int warmup = strToInt(argv[1]);
+  int iterations = strToInt(argv[2]);
+  const char *xPath = argv[3];
+  const char *bPath = argv[4];
+  const char *cPath = argv[5];
 
-  auto [xPath, bPath, cPath] = options.paths;
   spruce::init();
 
   spruce::Tensor X("X");
@@ -24,7 +26,7 @@ int main(int argc, char **argv) try {
   int rank = B.getSizes()[1];
 
   benchmarkSpruce(
-      options, kernel, shape[0], rank,
+      warmup, iterations, kernel, shape[0], rank,
       "i=" + std::to_string(shape[0]) + " j=" + std::to_string(shape[1]) +
           " k=" + std::to_string(shape[2]) + " r=" + std::to_string(rank));
 } catch (const std::exception &error) {

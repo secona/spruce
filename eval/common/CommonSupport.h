@@ -6,9 +6,9 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -20,6 +20,10 @@
 #include <vector>
 
 namespace spruce::eval {
+
+inline int strToInt(const char *arg) {
+  return std::atoi(arg);
+}
 
 inline void checkCuda(cudaError_t status) {
   if (status != cudaSuccess)
@@ -69,9 +73,6 @@ struct CSRMatrix {
 };
 
 template <typename T> CSRMatrix copyCSR(const taco::Tensor<T> &tensor) {
-  if (tensor.getOrder() != 2)
-    throw std::invalid_argument("expected a matrix in CSR format");
-
   int *rowOffsets, *colIndices;
   T *values;
   taco::getCSRArrays(tensor, &rowOffsets, &colIndices, &values);
@@ -86,71 +87,6 @@ template <typename T> CSRMatrix copyCSR(const taco::Tensor<T> &tensor) {
     std::copy_n(values, nnz, matrix.values.begin());
   }
   return matrix;
-}
-
-template <std::size_t Count> struct BenchmarkOptions {
-  std::array<const char *, Count> paths;
-  int warmup = 5;
-  int iterations = 30;
-  bool jit = false;
-  bool help = false;
-};
-
-template <std::size_t Count>
-BenchmarkOptions<Count>
-benchmarkOptions(int argc, char **argv, std::string_view operands,
-                 bool allowJit, std::array<const char *, Count> defaults = {}) {
-  BenchmarkOptions<Count> options{defaults};
-  const bool pathsOptional = defaults.front() != nullptr;
-  const std::string operandUsage = pathsOptional
-                                       ? " [" + std::string(operands) + "]"
-                                       : " " + std::string(operands);
-  const std::string usage =
-      "usage: " + std::string(argv[0]) + " [--warmup N] [--iterations N]" +
-      operandUsage +
-      (allowJit ? "\n       " + std::string(argv[0]) + " --jit" + operandUsage
-                : "");
-  if (argc == 2 && std::string_view(argv[1]) == "--help") {
-    std::cout << usage << '\n';
-    options.help = true;
-    return options;
-  }
-
-  std::size_t paths = 0;
-  bool positionalOnly = false;
-  bool hasRepeatOptions = false;
-  for (int i = 1; i < argc; ++i) {
-    std::string_view arg(argv[i]);
-    if (!positionalOnly && arg == "--") {
-      positionalOnly = true;
-    } else if (!positionalOnly &&
-               (arg == "--warmup" || arg == "--iterations")) {
-      if (++i == argc)
-        throw std::invalid_argument(usage);
-      std::string_view value(argv[i]);
-      int count;
-      auto end = value.data() + value.size();
-      auto parsed = std::from_chars(value.data(), end, count);
-      int minimum = arg == "--warmup" ? 0 : 1;
-      if (parsed.ec != std::errc{} || parsed.ptr != end || count < minimum)
-        throw std::invalid_argument(
-            std::string(arg) +
-            " requires an integer >= " + std::to_string(minimum));
-      (arg == "--warmup" ? options.warmup : options.iterations) = count;
-      hasRepeatOptions = true;
-    } else if (!positionalOnly && allowJit && arg == "--jit") {
-      options.jit = true;
-    } else {
-      if ((!positionalOnly && !arg.empty() && arg.front() == '-') ||
-          paths == options.paths.size())
-        throw std::invalid_argument(usage);
-      options.paths[paths++] = argv[i];
-    }
-  }
-  if ((paths != Count && !(paths == 0 && pathsOptional)) ||
-      (options.jit && hasRepeatOptions))
-    throw std::invalid_argument(usage);
-  return options;
 }
 
 using BenchmarkClock = std::chrono::steady_clock;
@@ -189,12 +125,12 @@ public:
   }
 };
 
-template <std::size_t Count, typename Measure>
-void benchmark(const BenchmarkOptions<Count> &options,
-               BenchmarkResults &results, Measure measure) {
-  for (int i = 0; i < options.warmup; ++i)
+template <typename Measure>
+void benchmark(int warmup, int iterations, BenchmarkResults &results,
+               Measure measure) {
+  for (int i = 0; i < warmup; ++i)
     measure();
-  for (int i = 0; i < options.iterations; ++i)
+  for (int i = 0; i < iterations; ++i)
     results.add(measure());
 }
 
@@ -259,8 +195,6 @@ inline DeviceCSR uploadCSR(const CSRMatrix &matrix) {
 template <typename T>
 DeviceCSRData<T> uploadCSR(const CSRMatrix &matrix,
                            const std::vector<T> &values) {
-  if (values.size() != matrix.values.size())
-    throw std::invalid_argument("CSR values size does not match matrix nnz");
   return {upload(matrix.rowOffsets), upload(matrix.colIndices), upload(values)};
 }
 

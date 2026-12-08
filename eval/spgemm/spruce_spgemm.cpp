@@ -1,13 +1,14 @@
 #include "../common/SpruceBenchmark.h"
-#include "Common.h"
 #include "spruce/Spruce.h"
 
 using namespace spruce::eval;
 
-int main(int argc, char **argv) try {
-  const auto options = benchmarkOptions(argc, argv, true);
+int main(int, char **argv) try {
+  int warmup = strToInt(argv[1]);
+  int iterations = strToInt(argv[2]);
+  const char *aPath = argv[3];
+  const char *bPath = argv[4];
 
-  auto [aPath, bPath] = options.paths;
   spruce::init();
 
   spruce::Tensor A("A");
@@ -21,7 +22,7 @@ int main(int argc, char **argv) try {
 
   const int n = B.getSizes()[1];
 
-  benchmarkSpruce(options, kernel, shape[0], n,
+  benchmarkSpruce(warmup, iterations, kernel, shape[0], n,
                   "m=" + std::to_string(shape[0]) + " n=" + std::to_string(n) +
                       " k=" + std::to_string(shape[1]));
 } catch (const std::exception &error) {

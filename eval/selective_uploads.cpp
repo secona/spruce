@@ -1,6 +1,7 @@
 #include "spruce/CUDA.h"
 #include "spruce/TileTransfer.h"
 #include "spruce/Timing.h"
+#include "../common/CommonSupport.h"
 #include "llvm/ADT/ScopeExit.h"
 
 #include <iostream>
@@ -14,13 +15,13 @@ struct Buffers {
   std::vector<__half> rhs;
   size_t outputElements;
 
-  void report() const {
+  void report(int warmup, int iterations) const {
     std::cout << "upload bytes=" << (lhs.size() + rhs.size()) * sizeof(__half)
               << " download bytes=" << outputElements * sizeof(__half) << '\n';
-    measureCopies();
+    measureCopies(warmup, iterations);
   }
 
-  void measureCopies() const {
+  void measureCopies(int warmup, int iterations) const {
     std::vector<__half> output(outputElements);
     DeviceTiles a(1, lhs.size()), b(1, rhs.size()), c(1, outputElements);
     // Model the output of a kernel outside the timed transfer loop.
@@ -30,7 +31,7 @@ struct Buffers {
     CHECK_CUDA(cuCtxSynchronize());
 
     Timing::Aggregator samples;
-    samples.iterate(10, [&] {
+    auto measure = [&] {
       Timing t(2);
       t.start("upload");
       a.upload(lhs);
@@ -42,34 +43,40 @@ struct Buffers {
       c.download(output);
       t.end("download");
       return t;
-    });
+    };
+    for (int i = 0; i < warmup; ++i)
+      measure();
+    samples.iterate(iterations, measure);
     samples.print();
   }
 };
 
-void benchmark(const std::vector<Tensor> &inputs) {
+void benchmark(const std::vector<Tensor> &inputs, int warmup, int iterations) {
   Einsum einsum("ij,jk->ik", inputs);
   size_t outputElements = size_t(einsum.outSizes[0]) * einsum.outSizes[1];
   std::cout << "dense\n";
 
   Buffers buffers;
   Timing::Aggregator dense;
-  dense.iterate(5, [&] {
+  auto packDense = [&] {
     Timing t(1);
     t.start("pack");
     buffers = {inputs[0].densifyHalfPrecision(false),
                inputs[1].densifyHalfPrecision(true), outputElements};
     t.end("pack");
     return t;
-  });
+  };
+  for (int i = 0; i < warmup; ++i)
+    packDense();
+  dense.iterate(iterations, packDense);
 
   dense.print();
-  buffers.report();
+  buffers.report(warmup, iterations);
 
   for (int size : {4, 8, 16}) {
     std::cout << size << 'x' << size << " tiles\n";
     Timing::Aggregator samples;
-    samples.iterate(5, [&] {
+    auto analyzeAndPack = [&] {
       Timing t(2);
       t.start("analysis");
       SparsityPropagation spa(einsum, inputs, {size});
@@ -80,23 +87,24 @@ void benchmark(const std::vector<Tensor> &inputs) {
                  spa.output.getPackedElements()};
       t.end("pack");
       return t;
-    });
+    };
+    for (int i = 0; i < warmup; ++i)
+      analyzeAndPack();
+    samples.iterate(iterations, analyzeAndPack);
     samples.print();
-    buffers.report();
+    buffers.report(warmup, iterations);
   }
 }
 
 } // namespace
 
-int main(int argc, char **argv) {
-  if (argc != 3) {
-    std::cerr << "usage: spruce-selective-uploads A.mtx B.mtx\n";
-    return 1;
-  }
+int main(int, char **argv) {
+  int warmup = spruce::eval::strToInt(argv[1]);
+  int iterations = spruce::eval::strToInt(argv[2]);
 
   Tensor a("A"), b("B");
-  a.read(argv[1]);
-  b.read(argv[2]);
+  a.read(argv[3]);
+  b.read(argv[4]);
 
   CUdevice device;
   CUcontext context;
@@ -106,5 +114,5 @@ int main(int argc, char **argv) {
   llvm::scope_exit release([&] { cuDevicePrimaryCtxRelease(device); });
 
   CurrentContextGuard current(context);
-  benchmark({a, b});
+  benchmark({a, b}, warmup, iterations);
 }

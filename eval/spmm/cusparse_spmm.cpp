@@ -13,19 +13,22 @@ constexpr float beta = 0.0f;
 constexpr auto op = CUSPARSE_OPERATION_NON_TRANSPOSE;
 constexpr auto alg = CUSPARSE_SPMM_ALG_DEFAULT;
 
-int main(int argc, char **argv) try {
-  const auto options = benchmarkOptions<2>(argc, argv, "A.mtx N", false);
-  const auto [path, width] = options.paths;
+int main(int, char **argv) try {
+  int warmup = strToInt(argv[1]);
+  int iterations = strToInt(argv[2]);
+  const char *path = argv[3];
+  const char *width = argv[4];
 
   // -- A matrix in host
-  const auto a = readSpmmLhs(path);
+  const auto a = copyCSR(taco::Tensor<double>(taco::read(path, taco::CSR)));
   std::vector<__half> aValues(a.values.size());
   std::transform(a.values.begin(), a.values.end(), aValues.begin(),
                  [](float value) { return __float2half(value); });
 
   // -- Get M, N, and K
-  const int n = spmmWidth(width);
-  const int m = a.rows, k = a.cols;
+  const int m = a.rows;
+  const int n = strToInt(width);
+  const int k = a.cols;
 
   // -- B matrix in host
   std::vector<__half> b(size_t(k) * n);
@@ -62,7 +65,7 @@ int main(int argc, char **argv) try {
   auto workspace = allocateDevice<std::byte>(workspaceBytes);
 
   BenchmarkResults timings;
-  benchmark(options, timings, [&] {
+  benchmark(warmup, iterations, timings, [&] {
     BenchmarkSample sample;
 
     // -- Actual SpMM computation.

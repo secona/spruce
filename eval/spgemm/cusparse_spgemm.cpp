@@ -4,6 +4,8 @@
 #include "../common/CuSparseSupport.h"
 #include "Common.h"
 
+#include <optional>
+
 using namespace spruce::eval;
 
 constexpr float alpha = 1.0f;
@@ -13,12 +15,14 @@ constexpr auto opB = CUSPARSE_OPERATION_NON_TRANSPOSE;
 constexpr auto computeType = CUDA_R_32F;
 constexpr auto alg = CUSPARSE_SPGEMM_DEFAULT;
 
-int main(int argc, char **argv) try {
-  const auto options = benchmarkOptions(argc, argv);
+int main(int, char **argv) try {
+  int warmup = strToInt(argv[1]);
+  int iterations = strToInt(argv[2]);
+  const char *aPath = argv[3];
+  const char *bPath = argv[4];
 
-  const auto inputs = readSpGEMMInputs(options.paths);
-  const auto &a = inputs.first;
-  const auto &b = inputs.second;
+  const auto a = copyCSR(taco::Tensor<double>(taco::read(aPath, taco::CSR)));
+  const auto b = copyCSR(taco::Tensor<double>(taco::read(bPath, taco::CSR)));
 
   // -- Start
   checkCuda(cudaSetDevice(0));
@@ -48,7 +52,7 @@ int main(int argc, char **argv) try {
   CSRMatrix result;
   BenchmarkResults timings;
   std::optional<double> firstResult;
-  benchmark(options, timings, [&] {
+  benchmark(warmup, iterations, timings, [&] {
     BenchmarkSample sample;
     sample.reserve(6);
 

@@ -4,7 +4,6 @@
 #include "spruce/Kernel.h"
 
 #include <cuda.h>
-#include <optional>
 
 namespace spruce::eval {
 
@@ -21,60 +20,25 @@ inline void printDenseProduct(int rows, int cols,
             << '\n';
 }
 
-template <std::size_t Count>
-void benchmarkSpruce(const BenchmarkOptions<Count> &options, Kernel &kernel,
-                     int rows, int cols, std::string_view dimensions) {
-  const auto setupStart = BenchmarkClock::now();
+void benchmarkSpruce(int warmup, int iterations, Kernel &kernel, int rows,
+                     int cols, std::string_view dimensions) {
   const auto compilation = kernel.compile();
-  const auto setup = elapsedMilliseconds(setupStart);
 
   BenchmarkResults timings;
   std::vector<__half> result;
-  std::optional<double> firstResult;
-  if (!options.jit) {
-    benchmark(options, timings, [&] {
-      const auto start = BenchmarkClock::now();
-      {
-        auto guard = kernel.makeCtxCurrent();
-        kernel.upload();
-        kernel.launch();
-        kernel.download();
-        kernel.unpack(result);
-      }
-      const auto stop = BenchmarkClock::now();
-      if (!firstResult)
-        firstResult = elapsedMilliseconds(setupStart, stop);
-      return BenchmarkSample{
-          {"prepared-multiply", elapsedMilliseconds(start, stop)},
-      };
-    });
-  }
+  benchmark(warmup, iterations, timings, [&] {
+    BenchmarkSample sample;
 
-  double compilerTime = 0;
-  bool hasJitLoad = false;
-  for (const auto &[label, milliseconds] : compilation.getEntries()) {
-    if (label == "codegen-device" || label == "jit-load")
-      compilerTime += milliseconds;
-    hasJitLoad = hasJitLoad || label == "jit-load";
-    timings.add(label, milliseconds);
-  }
-  if (options.jit) {
-    if (!hasJitLoad)
-      throw std::invalid_argument(
-          "JIT timing requires a nonempty tile schedule");
-    timings.add("jit-total", compilerTime);
-    std::cout << "backend=spruce mode=jit dtype=fp16 " << dimensions << '\n';
-    timings.print();
-    return;
-  }
+    {
+      auto guard = kernel.makeCtxCurrent();
+      kernel.upload();
+      kernel.launch();
+      kernel.download();
+      kernel.unpack(result);
+    }
 
-  timings.add("setup", setup);
-  timings.add("first-result", *firstResult);
-  timings.add("whole-multiply", *firstResult - compilerTime);
-
-  printDenseProduct(rows, cols, result);
-  std::cout << "backend=spruce device=cuda dtype=fp16 output=dense\n";
-  timings.print();
+    return sample;
+  });
 }
 
 } // namespace spruce::eval
