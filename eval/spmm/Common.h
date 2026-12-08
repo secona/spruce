@@ -1,7 +1,6 @@
 #pragma once
 
-#include "../common/Benchmark.h"
-#include "../common/CSRMatrix.h"
+#include "../common/CommonSupport.h"
 
 namespace spruce::eval {
 

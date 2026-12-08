@@ -1,7 +1,6 @@
 #pragma once
 
-#include "./Benchmark.h"
-#include "./MatrixBenchmark.h"
+#include "./CommonSupport.h"
 #include "spgemm_gpu.h"
 
 namespace spruce::eval {

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../common/Benchmark.h"
-#include "../common/MatrixBenchmark.h"
+#include "../common/CommonSupport.h"
+#include "../common/CommonSupport.h"
 
 #include <algorithm>
 #include <array>
@@ -41,43 +41,6 @@ inline void printProduct(const CSRMatrix &result) {
   double sum = std::accumulate(result.values.begin(), result.values.end(), 0.0);
   std::cout << result.rows << 'x' << result.cols
             << " stored=" << result.values.size() << " sum=" << sum << '\n';
-}
-
-template <typename Multiply>
-void benchmarkCUDA(const BenchmarkOptions<2> &options, const char *backend,
-                   Multiply multiply) {
-  const auto inputs = readSpGEMMInputs(options.paths);
-  const auto &a = inputs.first;
-  const auto &b = inputs.second;
-  std::optional<CudaEventTimer> timer;
-  if (!a.values.empty() && !b.values.empty()) {
-    checkCuda(cudaSetDevice(0));
-    timer.emplace();
-  }
-
-  CSRMatrix result;
-  BenchmarkResults timings;
-  std::optional<double> firstResult;
-  benchmark(options, timings, [&] {
-    BenchmarkSample sample;
-    sample.reserve(6);
-    auto start = BenchmarkClock::now();
-    if (timer)
-      result = multiply(a, b, *timer, sample);
-    else
-      result = emptyProduct(a, b);
-    const auto wholeMultiply = elapsedMilliseconds(start);
-    if (!firstResult)
-      firstResult = wholeMultiply;
-    if (!timer)
-      sample.emplace_back("gpu-operation", 0);
-    sample.emplace_back("whole-multiply", wholeMultiply);
-    return sample;
-  });
-  timings.add("first-result", *firstResult);
-  printProduct(result);
-  std::cout << "backend=" << backend << " device=cuda dtype=fp32 output=csr\n";
-  timings.print();
 }
 
 } // namespace spruce::eval

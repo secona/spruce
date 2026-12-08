@@ -1,6 +1,6 @@
 #pragma once
 
-#include "./Benchmark.h"
+#include "./CommonSupport.h"
 #include "spruce/Kernel.h"
 
 #include <cuda.h>
