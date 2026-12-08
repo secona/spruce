@@ -8,9 +8,9 @@ from triton.backends.compiler import GPUTarget
 from triton.compiler import ASTSource
 
 if __package__:
-    from .triton_jit import compile_kernel, compiler_args
+    from ..common.triton_jit import compile_kernel, compiler_args
 else:
-    from triton_jit import compile_kernel, compiler_args
+    from common.triton_jit import compile_kernel, compiler_args
 
 
 def symbolic_spgemm(a_offsets, a_columns, b_offsets, b_columns):

@@ -1,5 +1,5 @@
-#include "../MatrixBenchmark.h"
-#include "../SpruceBenchmark.h"
+#include "../common/MatrixBenchmark.h"
+#include "../common/SpruceBenchmark.h"
 #include "Common.h"
 
 #include <cusparse.h>

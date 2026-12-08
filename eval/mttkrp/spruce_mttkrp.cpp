@@ -1,4 +1,4 @@
-#include "../SpruceBenchmark.h"
+#include "../common/SpruceBenchmark.h"
 #include "spruce/Spruce.h"
 
 #include <cstdlib>

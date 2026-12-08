@@ -1,4 +1,4 @@
-#include "../spgemm/NachoBenchmark.h"
+#include "../common/NachoBenchmark.h"
 #include "Common.h"
 
 #include <limits>

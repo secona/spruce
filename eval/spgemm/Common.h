@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Benchmark.h"
-#include "../MatrixBenchmark.h"
+#include "../common/Benchmark.h"
+#include "../common/MatrixBenchmark.h"
 
 #include <algorithm>
 #include <array>

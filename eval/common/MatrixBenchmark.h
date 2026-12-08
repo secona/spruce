@@ -1,7 +1,7 @@
 #pragma once
 
 #include "spruce/CUDA.h"
-#include "CSRMatrix.h"
+#include "./CSRMatrix.h"
 
 #include <algorithm>
 #include <cstddef>

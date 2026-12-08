@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Benchmark.h"
+#include "./Benchmark.h"
 #include "spruce/Kernel.h"
 
 #include <optional>

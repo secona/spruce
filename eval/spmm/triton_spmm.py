@@ -8,9 +8,9 @@ from triton.backends.compiler import GPUTarget
 from triton.compiler import ASTSource
 
 if __package__:
-    from .spgemm.triton_jit import compile_kernel, compiler_args
+    from ..common.triton_jit import compile_kernel, compiler_args
 else:
-    from spgemm.triton_jit import compile_kernel, compiler_args
+    from common.triton_jit import compile_kernel, compiler_args
 
 
 @triton.jit
