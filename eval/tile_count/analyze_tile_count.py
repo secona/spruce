@@ -16,26 +16,29 @@ COUNT_COLUMNS = (
 )
 SHORT_HEADER = ("case", *COUNT_COLUMNS)
 FULL_HEADER = ("case", "tile_size", "einsum", *COUNT_COLUMNS)
+OP_NAME_HEADER = ("op", "name", "tile_size", "einsum", *COUNT_COLUMNS)
 
 
 def read_counts(source):
     reader = csv.reader(source)
     header = tuple(next(reader, ()))
-    if header not in (FULL_HEADER, SHORT_HEADER):
+    if header not in (OP_NAME_HEADER, FULL_HEADER, SHORT_HEADER):
         raise ValueError("expected a tile-count CSV header")
 
     rows = []
     for fields in reader:
         if not fields:
             continue
-        if len(fields) == len(FULL_HEADER) and header == FULL_HEADER:
-            columns = FULL_HEADER
-        elif len(fields) == len(SHORT_HEADER):
+        if len(fields) == len(header):
+            columns = header
+        elif header == FULL_HEADER and len(fields) == len(SHORT_HEADER):
             # Some captures have the full header but omit case metadata.
             columns = SHORT_HEADER
         else:
             raise ValueError(f"line {reader.line_num}: unexpected CSV row width")
         row = dict(zip(columns, fields))
+        if columns == OP_NAME_HEADER:
+            row["case"] = f'{row["op"]}_{row["name"]}'
         try:
             dense, kept, pruned = (int(row[key]) for key in ("dense", "kept", "pruned"))
         except ValueError as error:

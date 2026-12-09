@@ -31,16 +31,28 @@ size_t denseTiles(const TileSelection &selection) {
   return count;
 }
 
-void printCSVRow(const char *name, const char *kind, llvm::StringRef labels,
-                 llvm::ArrayRef<int> dimensions, size_t dense, size_t kept) {
-  std::cout << name << ',';
-  std::cout << kind << ",\"";
-  for (char label : labels) {
-    if (label == '"')
+void printCSVField(llvm::StringRef value) {
+  std::cout << '"';
+  for (char character : value) {
+    if (character == '"')
       std::cout << '"';
-    std::cout << label;
+    std::cout << character;
   }
-  std::cout << "\",";
+  std::cout << '"';
+}
+
+void printCSVRow(const char *op, const char *name, int width,
+                 llvm::StringRef expression, const char *kind,
+                 llvm::StringRef labels, llvm::ArrayRef<int> dimensions,
+                 size_t dense, size_t kept) {
+  printCSVField(op);
+  std::cout << ',';
+  printCSVField(name);
+  std::cout << ',' << width << ',';
+  printCSVField(expression);
+  std::cout << ',' << kind << ',';
+  printCSVField(labels);
+  std::cout << ',';
   for (auto [i, extent] : llvm::enumerate(dimensions)) {
     if (i)
       std::cout << 'x';
@@ -54,13 +66,22 @@ void printCSVRow(const char *name, const char *kind, llvm::StringRef labels,
 
 } // namespace
 
-int main(int, char **argv) {
-  const char *name = argv[1];
-  TileSizes sizes{std::atoi(argv[2])};
-  llvm::StringRef expression(argv[3]);
+int main(int argc, char **argv) {
+  if (argc < 5) {
+    std::cerr << "Usage: spruce-tile-count op name tile_size einsum operands...\n";
+    return EXIT_FAILURE;
+  }
+  const char *op = argv[1];
+  const char *name = argv[2];
+  TileSizes sizes{std::atoi(argv[3])};
+  llvm::StringRef expression(argv[4]);
 
   // -- Get input dimensions
   auto labels = Einsum::parseInputLabels(expression);
+  if (static_cast<size_t>(argc - 5) != labels.size()) {
+    std::cerr << "Expected one operand per einsum input\n";
+    return EXIT_FAILURE;
+  }
 
   std::map<char, int> extents;
   std::vector<Tensor> inputs;
@@ -68,7 +89,7 @@ int main(int, char **argv) {
 
   for (auto [i, axes] : llvm::enumerate(labels)) {
     // -- Make a new input
-    const char *arg = argv[i + 4];
+    const char *arg = argv[i + 5];
     inputs.emplace_back("input" + std::to_string(i));
 
     // -- If it isn't a file
@@ -127,10 +148,11 @@ int main(int, char **argv) {
     workDimensions.push_back(einsum.extents.at(label));
   }
 
-  printCSVRow(name, "work", workLabels, workDimensions, denseWork, keptWork);
+  printCSVRow(op, name, sizes.defaultSize, expression, "work", workLabels,
+              workDimensions, denseWork, keptWork);
   for (auto [i, selection] : llvm::enumerate(layout.spa.inputs))
-    printCSVRow(name, "input", labels[i], selection.getShape(), denseTiles(selection),
-               selection.getTiles().size());
-  printCSVRow(name, "output", einsum.out, layout.spa.output.getShape(),
-              denseTiles(layout.spa.output), outputTiles);
+    printCSVRow(op, name, sizes.defaultSize, expression, "input", labels[i],
+                selection.getShape(), denseTiles(selection), selection.getTiles().size());
+  printCSVRow(op, name, sizes.defaultSize, expression, "output", einsum.out,
+              layout.spa.output.getShape(), denseTiles(layout.spa.output), outputTiles);
 }
