@@ -20,13 +20,19 @@ def main():
   operation_backends = {
     "spmm": backends,
     "spgemm": backends,
-    "mttkrp": ("spruce",),
+    "mttkrp": backends,
   }
 
-  for op, _, _, *inputs in CASES:
+  failed = False
+  for op, case, _, *inputs in CASES:
     for backend in operation_backends[op]:
       executable = (bin_dir / f"{backend}-{op}").absolute()
-      subprocess.run([executable, warmup, iterations, *inputs], check=True)
+      try:
+        subprocess.run([executable, warmup, iterations, *inputs], check=True)
+      except (OSError, subprocess.CalledProcessError) as error:
+        print(f"{backend}-{op} ({case}): {error}", file=sys.stderr)
+        failed = True
+  return int(failed)
 
 
 if __name__ == "__main__":

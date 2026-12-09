@@ -103,43 +103,54 @@ build/bin/spruce-mttkrp 0 1 \
 The example yields `17x2 nonzero=4 sum=28`. The executable uses the Spruce
 SpGEMM timing phases.
 
+`taco-mttkrp`, `cusparse-mttkrp`, and `nacho-mttkrp` take the same arguments.
+TACO compiles the contraction directly. cuSPARSE uses FP32 SpMM on the mode-0
+unfolding and the dense Khatri–Rao product. Nacho uses its generated FP32
+SpGEMM kernel with the Khatri–Rao product stored in CSR. The two lowered
+benchmarks prepare their matrix operands before the timed GPU operation.
+
+Run the elementwise correctness check against a direct CPU contraction with:
+
+```sh
+cmake --build build --target check-mttkrp
+build/bin/check-mttkrp eval/data/mttkrp/x.tns eval/data/mttkrp/b.mtx eval/data/mttkrp/c.mtx
+```
+
 ## Cold JIT
 
 Run the JIT-only benchmarks from the repository root. `spruce-jit` compiles and
-loads one SpMM kernel without launching it. Its `jit-total` sums Tile bytecode
-generation (`codegen-device`) and driver compilation and loading (`jit-load`).
-Sparsity analysis, packing, device allocation, and schedule upload are
-reported separately.
+loads one SpMM kernel without launching it. The plot sums Spruce's `spa`,
+`pack`, `codegen-device`, and `jit-load` per repetition. Spruce's `jit-load`
+includes driver compilation of Tile IR and loading. `spruce-total` measures the
+whole `Kernel::compile()` call, including input preparation and device setup.
 
 ```sh
 cmake --build build --target spruce-jit
-eval/run_jit.sh
+(cd eval/jit && bash run.sh > out.csv && python -B plot.py)
 ```
 
-The script collects one cold SpMM sample per backend and defaults to SM 8.6.
+The script collects 20 cold SpMM samples per backend at each square dimension
+from 32 to 2048, doubling the dimension at each step. The sparse left operand
+has 12.5% density at every size. Triton specializes the dense width at compile
+time and reads the CSR row lengths at runtime. Each sample uses a fresh process,
+and the runner alternates which backend runs first. The CSV contains
+`size,repetition,backend,phase,milliseconds`. The plotting script shows a median
+line for each backend and prints the medians per size. A separate stacked bar
+chart shows the median phase times as percentages of their sum for each size
+and backend. The runner defaults to SM 8.6.
 Pass the GPU's compute capability as the first argument if it differs, for
-example `eval/run_jit.sh 90`.
+example `bash eval/jit/run.sh 90`.
 
-Run the Triton entry points in a Python environment with Triton installed.
-Each invocation uses a fresh temporary compiler cache. Use `--load` on the
-same GPU to report Triton's `jit-total`, which sums cubin compilation and
-loading. Compare the median of the totals across fresh processes.
+Run the Triton SpMM entry point in a Python environment with Triton installed.
+Each invocation uses a fresh temporary compiler cache and loads the cubin on
+the active CUDA GPU. Triton's `triton-total` sums cubin compilation and loading.
 
 ```sh
-# Dense FP16 case with M=16, N=8, K=8.
-python -B eval/jit/triton_matmul.py --jit --load --m 16 --n 8 --k 8
-
 # SpMM with CSR A, dense FP16 B and output, and FP32 accumulation.
-python -B eval/jit/triton_spmm.py --jit --load
-
-# Sparse case. The Triton FP32 CSR numeric kernel is shape-generic.
-python -B eval/jit/triton_spgemm.py --jit --load
+python -B eval/jit/triton_jit.py
 ```
 
-Set `--arch` to the target compute capability if it differs from 86.
-Omit `--load` for Triton compile-only timing on a host without a GPU.
-The Triton SpGEMM measurement covers the numeric kernel, which expects the
-output CSR structure as an input.
+Set `--arch` to match the active GPU if its compute capability differs from 86.
 
 ## Nsight Compute
 

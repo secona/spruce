@@ -32,13 +32,13 @@ add_library(spruce-nacho-spgemm-kernel STATIC
 target_include_directories(spruce-nacho-spgemm-kernel PUBLIC
   "${nacho_generated}" "${CMAKE_CURRENT_SOURCE_DIR}/nacho/runtime")
 target_link_libraries(spruce-nacho-spgemm-kernel PRIVATE CUDA::cudart)
-foreach(operation IN ITEMS spgemm spmm)
+foreach(operation IN ITEMS spgemm spmm mttkrp)
   add_executable(nacho-${operation} "exec/${operation}/nacho_${operation}.cu")
   target_link_libraries(nacho-${operation} PRIVATE
     spruce-nacho-spgemm-kernel CUDA::toolkit CUDA::cudart Spruce)
 endforeach()
 # Use C++17 so nvcc can compile the TACO headers included by Common.h.
-foreach(target IN ITEMS spruce-nacho-spgemm-kernel nacho-spgemm nacho-spmm)
+foreach(target IN ITEMS spruce-nacho-spgemm-kernel nacho-spgemm nacho-spmm nacho-mttkrp)
   set_target_properties(${target} PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED ON)
   target_compile_options(${target} PRIVATE
     "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--extended-lambda>")

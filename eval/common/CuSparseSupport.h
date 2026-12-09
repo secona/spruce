@@ -59,3 +59,10 @@ inline CuSparseDnMat createCuSparseDense(int rows, int cols, __half *data) {
                                     CUSPARSE_ORDER_ROW));
   return CuSparseDnMat(matrix, cusparseDestroyDnMat);
 }
+
+inline CuSparseDnMat createCuSparseDense(int rows, int cols, float *data) {
+  cusparseDnMatDescr_t matrix;
+  checkCuSparse(cusparseCreateDnMat(&matrix, rows, cols, cols, data, CUDA_R_32F,
+                                    CUSPARSE_ORDER_ROW));
+  return CuSparseDnMat(matrix, cusparseDestroyDnMat);
+}

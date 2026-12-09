@@ -21,6 +21,9 @@ if(TARGET CUDA::cudart AND TARGET CUDA::cusparse)
 
   add_executable(cusparse-spgemm spgemm/cusparse_spgemm.cpp)
   target_link_libraries(cusparse-spgemm PRIVATE CUDA::cudart CUDA::cusparse taco)
+
+  add_executable(cusparse-mttkrp mttkrp/cusparse_mttkrp.cpp)
+  target_link_libraries(cusparse-mttkrp PRIVATE CUDA::cudart CUDA::cusparse taco)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -32,3 +35,6 @@ target_link_libraries(taco-spgemm PRIVATE taco CUDA::toolkit Spruce)
 
 add_executable(taco-spmm spmm/taco_spmm.cpp)
 target_link_libraries(taco-spmm PRIVATE taco)
+
+add_executable(taco-mttkrp mttkrp/taco_mttkrp.cpp)
+target_link_libraries(taco-mttkrp PRIVATE taco CUDA::cudart)
