@@ -31,15 +31,22 @@ size_t denseTiles(const TileSelection &selection) {
   return count;
 }
 
-void printCSVRow(const char *kind, llvm::StringRef labels, size_t dense,
-                 size_t kept) {
+void printCSVRow(const char *name, const char *kind, llvm::StringRef labels,
+                 llvm::ArrayRef<int> dimensions, size_t dense, size_t kept) {
+  std::cout << name << ',';
   std::cout << kind << ",\"";
   for (char label : labels) {
     if (label == '"')
       std::cout << '"';
     std::cout << label;
   }
-  std::cout << "\"," << dense << ',' << kept << ',' << dense - kept << ',';
+  std::cout << "\",";
+  for (auto [i, extent] : llvm::enumerate(dimensions)) {
+    if (i)
+      std::cout << 'x';
+    std::cout << extent;
+  }
+  std::cout << ',' << dense << ',' << kept << ',' << dense - kept << ',';
   if (dense)
     std::cout << 100.0 * (dense - kept) / dense;
   std::cout << '\n';
@@ -48,8 +55,9 @@ void printCSVRow(const char *kind, llvm::StringRef labels, size_t dense,
 } // namespace
 
 int main(int, char **argv) {
-  TileSizes sizes{std::atoi(argv[1])};
-  llvm::StringRef expression(argv[2]);
+  const char *name = argv[1];
+  TileSizes sizes{std::atoi(argv[2])};
+  llvm::StringRef expression(argv[3]);
 
   // -- Get input dimensions
   auto labels = Einsum::parseInputLabels(expression);
@@ -60,7 +68,7 @@ int main(int, char **argv) {
 
   for (auto [i, axes] : llvm::enumerate(labels)) {
     // -- Make a new input
-    const char *arg = argv[i + 3];
+    const char *arg = argv[i + 4];
     inputs.emplace_back("input" + std::to_string(i));
 
     // -- If it isn't a file
@@ -112,10 +120,17 @@ int main(int, char **argv) {
   }
 
   // -- Print results
-  std::cout << "kind,labels,dense,kept,pruned,pruned_pct\n";
-  printCSVRow("work", "", denseWork, keptWork);
+  std::string workLabels = einsum.out;
+  auto workDimensions = einsum.outSizes;
+  for (char label : einsum.reductionIndices) {
+    workLabels.push_back(label);
+    workDimensions.push_back(einsum.extents.at(label));
+  }
+
+  printCSVRow(name, "work", workLabels, workDimensions, denseWork, keptWork);
   for (auto [i, selection] : llvm::enumerate(layout.spa.inputs))
-    printCSVRow("input", labels[i], denseTiles(selection),
+    printCSVRow(name, "input", labels[i], selection.getShape(), denseTiles(selection),
                selection.getTiles().size());
-  printCSVRow("output", einsum.out, denseTiles(layout.spa.output), outputTiles);
+  printCSVRow(name, "output", einsum.out, layout.spa.output.getShape(),
+              denseTiles(layout.spa.output), outputTiles);
 }
