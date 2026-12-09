@@ -1,8 +1,7 @@
 #include "Common.h"
 #include "taco/tensor.h"
+#include "taco/index_notation/transformations.h"
 #include "../common/CommonSupport.h"
-
-#include <optional>
 
 using namespace spruce::eval;
 
@@ -31,23 +30,33 @@ int main(int, char **argv) try {
 
   taco::IndexVar i("i"), j("j"), l("k");
   C(i, l) = A(i, j) * B(j, l);
-  C.compile();
+
+  auto stmt = C.getAssignment().concretize();
+  stmt = stmt.parallelize(i, taco::ParallelUnit::GPUBlock,
+                          taco::OutputRaceStrategy::NoRaces)
+             .parallelize(l, taco::ParallelUnit::GPUThread,
+                          taco::OutputRaceStrategy::NoRaces);
+  C.compile(stmt);
   C.assemble();
 
   std::vector<float> result(std::size_t(m) * n);
+  checkCuda(cudaSetDevice(0));
+  CudaEventTimer timer;
   BenchmarkResults timings;
-  std::optional<double> firstResult;
   benchmark(warmup, iterations, timings, [&] {
     BenchmarkSample sample;
 
     C.setNeedsCompute(true);
+    timer.start();
     C.compute();
+    sample.emplace_back("gpu-operation", timer.stop());
     const auto *values =
         static_cast<const float *>(C.getStorage().getValues().getData());
     std::copy_n(values, result.size(), result.begin());
 
     return sample;
   });
+  timings.print();
 } catch (const std::exception &error) {
   std::cerr << error.what() << '\n';
   return 1;

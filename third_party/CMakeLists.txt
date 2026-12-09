@@ -26,7 +26,8 @@ set(TACO_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/taco/src")
 set(TACO_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/taco/include")
 add_subdirectory("${TACO_SRC_DIR}" taco EXCLUDE_FROM_ALL)
 target_include_directories(taco SYSTEM PUBLIC "${TACO_INCLUDE_DIR}")
-target_link_libraries(taco PRIVATE ${CMAKE_DL_LIBS})
+target_compile_definitions(taco PRIVATE CUDA_BUILT=1)
+target_link_libraries(taco PUBLIC CUDA::toolkit CUDA::cudart PRIVATE ${CMAKE_DL_LIBS})
 
 add_library(spruce_adlet
   adlet/src/graph.cpp
