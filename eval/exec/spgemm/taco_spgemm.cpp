@@ -1,4 +1,4 @@
-#include "Common.h"
+#include "../../common/CommonSupport.h"
 #include "taco/tensor.h"
 #include "taco/index_notation/transformations.h"
 #include <iostream>

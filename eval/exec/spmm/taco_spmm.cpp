@@ -1,7 +1,5 @@
-#include "Common.h"
-#include "taco/tensor.h"
-#include "taco/index_notation/transformations.h"
 #include "../../common/CommonSupport.h"
+#include "taco/index_notation/transformations.h"
 
 using namespace spruce::eval;
 

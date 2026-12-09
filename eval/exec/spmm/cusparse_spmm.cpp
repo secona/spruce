@@ -2,7 +2,6 @@
 // https://github.com/NVIDIA/CUDALibrarySamples/blob/master/cuSPARSE/spmm_csr/spmm_csr_example.c
 
 #include "../../common/CuSparseSupport.h"
-#include "Common.h"
 
 #include <cusparse.h>
 
