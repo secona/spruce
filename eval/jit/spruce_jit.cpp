@@ -3,11 +3,15 @@
 #include "taco/cuda.h"
 
 #include <charconv>
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
 
 using namespace spruce::eval;
+
+using Clock = std::chrono::steady_clock;
+using Milliseconds = std::chrono::duration<double, std::milli>;
 
 int main(int argc, char **argv) try {
   if (argc != 3) {
@@ -36,21 +40,34 @@ int main(int argc, char **argv) try {
   b.fillDensely();
 
   spruce::Kernel kernel("ij,jk->ik", {a, b});
+  std::vector<__half> result;
+
+  // -- Time compilation
+  const auto compileStart = Clock::now();
   const auto compilation = kernel.compile();
+  const auto runStart = Clock::now();
 
-  BenchmarkResults timings;
-  double jitTotal = 0;
-  bool loaded = false;
-  for (const auto &[phase, milliseconds] : compilation.getEntries()) {
-    timings.add(phase, milliseconds);
-    if (phase == "jit-load")
-      loaded = true;
-    if (phase == "codegen-device" || phase == "jit-load")
-      jitTotal += milliseconds;
+  // -- Time execution
+  {
+    auto guard = kernel.makeCtxCurrent();
+    kernel.upload();
+    kernel.launch();
+    kernel.download();
+    kernel.unpack(result);
   }
+  const auto runEnd = Clock::now();
 
-  if (loaded)
-    timings.add("jit-total", jitTotal);
+  // -- Calculating
+  const double jitTotal = Milliseconds(runStart - compileStart).count();
+  const double runTotal = Milliseconds(runEnd - runStart).count();
+
+  // -- Summarize into BenchmarkResults
+  BenchmarkResults timings;
+  for (const auto &[phase, milliseconds] : compilation.getEntries())
+    timings.add(phase, milliseconds);
+  timings.add("jit-total", jitTotal);
+  timings.add("run-total", runTotal);
+  timings.add("jit-pct", 100.0 * jitTotal / (jitTotal + runTotal));
   timings.print();
 } catch (const std::exception &error) {
   std::cerr << error.what() << '\n';

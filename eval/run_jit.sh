@@ -7,8 +7,7 @@ arch=${1:-86}
 
 export CUDA_CACHE_DISABLE=1
 
-printf 'Spruce SpMM\n' >&2
 "$bin_dir/spruce-jit" "$eval_dir/data/spmm_clustered.mtx" 32
 
-printf 'Triton SpMM\n' >&2
-python -B "$eval_dir/jit/triton_spmm.py" --jit --load --arch "$arch"
+# printf 'Triton SpMM\n' >&2
+# python -B "$eval_dir/jit/triton_spmm.py" --jit --load --arch "$arch"
