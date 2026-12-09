@@ -35,7 +35,7 @@ int main(int, char **argv) try {
   std::vector<float> result;
   BenchmarkResults timings;
   benchmark(warmup, iterations, timings, [&] {
-    BenchmarkSample sample;
+    BenchmarkResults::Sample sample;
 
     auto csr = nachoMultiply(a, b, timer, sample);
     result.assign(std::size_t(m) * n, 0.0f);

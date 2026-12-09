@@ -30,7 +30,7 @@ void benchmarkSpruce(int warmup, int iterations, Kernel &kernel, int rows,
     auto guard = kernel.makeCtxCurrent();
     CudaEventTimer timer;
     benchmark(warmup, iterations, timings, [&] {
-      BenchmarkSample sample;
+      BenchmarkResults::Sample sample;
 
       kernel.upload();
       timer.start();

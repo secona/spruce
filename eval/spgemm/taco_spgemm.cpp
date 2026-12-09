@@ -50,7 +50,7 @@ int main(int, char **argv) try {
   BenchmarkResults timings;
 
   benchmark(warmup, iterations, timings, [&] {
-    BenchmarkSample sample;
+    BenchmarkResults::Sample sample;
 
     C.setNeedsCompute(true);
     timer.start();

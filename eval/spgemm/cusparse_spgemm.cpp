@@ -53,7 +53,7 @@ int main(int, char **argv) try {
   BenchmarkResults timings;
   std::optional<double> firstResult;
   benchmark(warmup, iterations, timings, [&] {
-    BenchmarkSample sample;
+    BenchmarkResults::Sample sample;
     sample.reserve(6);
 
     timer.start();

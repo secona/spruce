@@ -5,8 +5,6 @@
 #include <cuda_runtime_api.h>
 
 #include <algorithm>
-#include <array>
-#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <iomanip>
@@ -15,7 +13,6 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -94,41 +91,31 @@ template <typename T> CSRMatrix copyCSR(const taco::Tensor<T> &tensor) {
   return matrix;
 }
 
-using BenchmarkClock = std::chrono::steady_clock;
-using BenchmarkSample = std::vector<std::pair<std::string, double>>;
-
-inline double
-elapsedMilliseconds(BenchmarkClock::time_point start,
-                    BenchmarkClock::time_point stop = BenchmarkClock::now()) {
-  return std::chrono::duration<double, std::milli>(stop - start).count();
-}
 
 class BenchmarkResults {
-  std::map<std::string, std::vector<double>> samples;
-
 public:
+  using Sample = std::vector<std::pair<std::string, double>>;
+
   void add(const std::string &phase, double milliseconds) {
     samples[phase].push_back(milliseconds);
   }
 
-  void add(const BenchmarkSample &sample) {
+  void add(const Sample &sample) {
     for (const auto &[phase, milliseconds] : sample)
       add(phase, milliseconds);
   }
 
   void print() const {
-    std::cout << "phase,median_ms,min_ms,max_ms,samples\n";
     std::cout << std::setprecision(9);
     for (const auto &[phase, values] : samples) {
-      auto sorted = values;
-      std::sort(sorted.begin(), sorted.end());
-      const std::size_t middle = sorted.size() / 2;
-      const double median =
-          (sorted[(sorted.size() - 1) / 2] + sorted[middle]) / 2;
-      std::cout << phase << ',' << median << ',' << sorted.front() << ','
-                << sorted.back() << ',' << sorted.size() << '\n';
+      for (const auto &value : values) {
+        std::cout << phase << ',' << value << '\n';
+      }
     }
   }
+
+private:
+  std::map<std::string, std::vector<double>> samples;
 };
 
 template <typename Measure>

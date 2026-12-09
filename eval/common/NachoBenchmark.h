@@ -7,7 +7,7 @@ namespace spruce::eval {
 
 inline CSRMatrix nachoMultiply(const CSRMatrix &a, const CSRMatrix &b,
                                spruce::eval::CudaEventTimer &timer,
-                               BenchmarkSample &sample) {
+                               BenchmarkResults::Sample &sample) {
   auto dA = uploadCSR(a);
   auto dB = uploadCSR(b);
   checkCuda(cudaStreamSynchronize(nullptr));

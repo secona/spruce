@@ -18,7 +18,7 @@ int main(int, char **argv) try {
   CSRMatrix result;
   BenchmarkResults timings;
   benchmark(warmup, iterations, timings, [&] {
-    BenchmarkSample sample;
+    BenchmarkResults::Sample sample;
 
     result = nachoMultiply(a, b, timer, sample);
 
