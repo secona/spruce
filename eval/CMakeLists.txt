@@ -72,28 +72,8 @@ foreach(target IN ITEMS spruce-nacho-spgemm-kernel nacho-spgemm nacho-spmm)
     "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--extended-lambda>")
 endforeach()
 
-# ------------------------------------------------------------------------------
-# Triton
-# ------------------------------------------------------------------------------
-
-option(SPRUCE_ENABLE_TRITON "Build the Triton matrix multiplication kernels" OFF)
-if(SPRUCE_ENABLE_TRITON)
-  find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  set(SPRUCE_TRITON_ARCH "86" CACHE STRING "CUDA compute capability for Triton")
-  foreach(triton_source IN ITEMS triton_matmul.py triton_spmm.py spgemm/triton_spgemm.py)
-    get_filename_component(triton_name "${triton_source}" NAME_WE)
-    string(REPLACE "_" "-" triton_target "${triton_name}")
-    set(triton_binary "${CMAKE_CURRENT_BINARY_DIR}/${triton_target}-sm${SPRUCE_TRITON_ARCH}.cubin")
-    add_custom_command(
-      OUTPUT "${triton_binary}"
-      COMMAND "${CMAKE_COMMAND}" -E env "TRITON_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/triton-cache"
-        "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/${triton_source}"
-        --arch "${SPRUCE_TRITON_ARCH}" --output "${triton_binary}"
-      DEPENDS "${triton_source}" spgemm/triton_jit.py
-      VERBATIM)
-    add_custom_target(${triton_target} ALL DEPENDS "${triton_binary}")
-  endforeach()
-endif()
-
 add_executable(spruce-selective-uploads selective_uploads.cpp)
 target_link_libraries(spruce-selective-uploads PRIVATE Spruce CUDA::cuda_driver)
+
+add_executable(spruce-jit jit/spruce_jit.cpp)
+target_link_libraries(spruce-jit PRIVATE Spruce)

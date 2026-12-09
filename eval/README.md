@@ -47,16 +47,6 @@ result summary are outside the repeated timers.
   routine, CSR download, and expansion to a dense result. Configure
   `SPRUCE_NACHO_SOURCE_DIR` as for `nacho-spgemm` to build it.
 
-For a cold compilation comparison, use the Triton SpMM compiler entry point.
-Triton generates a kernel with CSR `A`, dense FP16
-`B` and output, and FP32 accumulation. Add `--load` on the target GPU to
-include cubin loading. Set `SPRUCE_ENABLE_TRITON=ON` to build the
-`triton-spmm` cubin target.
-
-```sh
-python -B eval/triton_spmm.py --jit --arch 86
-```
-
 ## SpGEMM runtime
 
 From the repository root, run the native executables on the same pair of
@@ -111,21 +101,41 @@ SpGEMM timing phases.
 
 ## Cold JIT
 
-Triton compiles with a fresh temporary cache. Use `--load` on the same GPU to
-include Triton's cubin and function loading in the comparison.
+Run the JIT-only benchmarks from the repository root. `spruce-jit` compiles and
+loads one SpMM kernel without launching it. Its `jit-total` sums Tile bytecode
+generation (`codegen-device`) and driver compilation and loading (`jit-load`).
+Sparsity analysis, packing, device allocation, and schedule upload are
+reported separately.
+
+```sh
+cmake --build build --target spruce-jit
+eval/run_jit.sh
+```
+
+The script collects one cold SpMM sample per backend and defaults to SM 8.6.
+Pass the GPU's compute capability as the first argument if it differs, for
+example `eval/run_jit.sh 90`.
+
+Run the Triton entry points in a Python environment with Triton installed.
+Each invocation uses a fresh temporary compiler cache. Use `--load` on the
+same GPU to report Triton's `jit-total`, which sums cubin compilation and
+loading. Compare the median of the totals across fresh processes.
 
 ```sh
 # Dense FP16 case with M=16, N=8, K=8.
-python -B eval/triton_matmul.py --jit --load --m 16 --n 8 --k 8
+python -B eval/jit/triton_matmul.py --jit --load --m 16 --n 8 --k 8
+
+# SpMM with CSR A, dense FP16 B and output, and FP32 accumulation.
+python -B eval/jit/triton_spmm.py --jit --load
 
 # Sparse case. The Triton FP32 CSR numeric kernel is shape-generic.
-python -B eval/spgemm/triton_spgemm.py --jit --load
+python -B eval/jit/triton_spgemm.py --jit --load
 ```
 
 Set `--arch` to the target compute capability if it differs from 86.
 Omit `--load` for Triton compile-only timing on a host without a GPU.
-The sparse Triton compile measurement covers the numeric kernel.
-Its host symbolic pass is separate from compilation.
+The Triton SpGEMM measurement covers the numeric kernel, which expects the
+output CSR structure as an input.
 
 ## Nsight Compute
 

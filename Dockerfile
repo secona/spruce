@@ -103,9 +103,6 @@ RUN cmake \
         -DCMAKE_PREFIX_PATH=/opt/llvm \
         -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCH}" \
         -DSPRUCE_NACHO_SOURCE_DIR=/src/nacho \
-        -DSPRUCE_ENABLE_TRITON=ON \
-        -DSPRUCE_TRITON_ARCH="${CUDA_ARCH}" \
-        -DPython3_EXECUTABLE=/opt/spruce-venv/bin/python \
     && cmake \
         --build /src/spruce/build \
         --parallel "${BUILD_JOBS:-$(nproc)}" \
