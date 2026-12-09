@@ -80,8 +80,8 @@ RUN git init /src/nacho \
         --parallel "${BUILD_JOBS:-$(nproc)}" \
         --target nacho_compiler
 
-RUN python -m pip install --no-cache-dir \
-    triton==3.9.0 cupy-cuda13x==14.2.0 scipy==1.16.3
+COPY eval/requirements.txt /tmp/eval-requirements.txt
+RUN python -m pip install --no-cache-dir -r /tmp/eval-requirements.txt
 
 # ------------------------------------------------------------------------------
 # Prepare Spruce source
