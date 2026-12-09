@@ -2,10 +2,10 @@
 set -euo pipefail
 
 eval_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-bin_dir=${SPRUCE_BIN_DIR:-"$eval_dir/../build/bin"}
+bin_dir=${SPRUCE_BIN_DIR:-"$eval_dir/../../build/bin"}
 spruce_tile_count="$bin_dir/spruce-tile-count"
-data="$eval_dir/data"
-mttkrp="$eval_dir/../test/data/mttkrp"
+data="$eval_dir/../data"
+mttkrp="$eval_dir/../../test/data/mttkrp"
 
 printf 'case,tile_size,einsum,kind,labels,dimensions,dense,kept,pruned,pruned_pct\n'
 for width in 4 8 16; do
