@@ -2,16 +2,8 @@
 #include "spruce/Spruce.h"
 #include "taco/cuda.h"
 
-#include <charconv>
 #include <chrono>
 #include <iostream>
-#include <stdexcept>
-#include <string_view>
-
-using namespace spruce::eval;
-
-using Clock = std::chrono::steady_clock;
-using Milliseconds = std::chrono::duration<double, std::milli>;
 
 int main(int argc, char **argv) try {
   if (argc != 3) {
@@ -19,12 +11,7 @@ int main(int argc, char **argv) try {
     return 2;
   }
 
-  int width = 0;
-  const std::string_view argument = argv[2];
-  const auto end = argument.data() + argument.size();
-  const auto [ptr, error] = std::from_chars(argument.data(), end, width);
-  if (error != std::errc{} || ptr != end || width <= 0)
-    throw std::invalid_argument("SpMM width must be a positive integer");
+  int width = spruce::eval::strToInt(argv[2]);
 
   // TACO prepares host tensors. Spruce owns the CUDA compilation being timed.
   taco::set_CUDA_codegen_enabled(false);
@@ -43,32 +30,19 @@ int main(int argc, char **argv) try {
   std::vector<__half> result;
 
   // -- Time compilation
-  const auto compileStart = Clock::now();
+  const auto start = std::chrono::steady_clock::now();
   const auto compilation = kernel.compile();
-  const auto runStart = Clock::now();
-
-  // -- Time execution
-  {
-    auto guard = kernel.makeCtxCurrent();
-    kernel.upload();
-    kernel.launch();
-    kernel.download();
-    kernel.unpack(result);
-  }
-  const auto runEnd = Clock::now();
+  const auto end = std::chrono::steady_clock::now();
 
   // -- Calculating
-  const double jitTotal = Milliseconds(runStart - compileStart).count();
-  const double runTotal = Milliseconds(runEnd - runStart).count();
+  const double jitTotal =
+      std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
+          .count();
 
-  // -- Summarize into BenchmarkResults
-  BenchmarkResults timings;
+  // -- Summarize
   for (const auto &[phase, milliseconds] : compilation.getEntries())
-    timings.add(phase, milliseconds);
-  timings.add("jit-total", jitTotal);
-  timings.add("run-total", runTotal);
-  timings.add("jit-pct", 100.0 * jitTotal / (jitTotal + runTotal));
-  timings.print();
+    std::cout << "spruce," << phase << ',' << milliseconds << '\n';
+  std::cout << "spruce,spruce-total," << jitTotal << '\n';
 } catch (const std::exception &error) {
   std::cerr << error.what() << '\n';
   return 1;

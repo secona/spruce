@@ -1,11 +1,13 @@
-"""Compile the evaluation kernels and optionally report a cold JIT sample."""
+"""Time cold compilation and GPU loading of Triton SpMM."""
 
 import argparse
-from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
 import triton
+import triton.language as tl
+from triton.backends.compiler import GPUTarget
+from triton.compiler import ASTSource
 
 
 def positive_int(value):
@@ -16,52 +18,73 @@ def positive_int(value):
 
 
 def compiler_args(parser):
+    parser.add_argument("size", type=positive_int, nargs="?", default=32,
+                        help="Square matrix dimension")
     parser.add_argument("--arch", type=positive_int, default=86)
-    parser.add_argument("--output", type=Path, help="Write the compiled cubin")
-    parser.add_argument("--jit", action="store_true", help="Time a cold compilation")
-    parser.add_argument("--load", action="store_true",
-                        help="Also time loading the cubin on the matching GPU")
-    args = parser.parse_args()
-    if not args.jit and args.output is None:
-        parser.error("--output is required unless --jit is given")
-    if args.load and not args.jit:
-        parser.error("--load requires --jit")
-    return args
+    return parser.parse_args()
 
 
 def print_timing(phase, nanoseconds):
     milliseconds = nanoseconds / 1_000_000
-    print(f"phase={phase} median_ms={milliseconds:.6f} "
-          f"min_ms={milliseconds:.6f} max_ms={milliseconds:.6f} n=1")
+    print(f"triton,{phase},{milliseconds:.6f}")
 
 
-def compile_kernel(source, target, *, options=None, jit=False, load=False):
-    if not jit:
-        return triton.compile(source, target=target, options=options)
-
-    if load:
-        driver = triton.runtime.driver.active
-        device = driver.get_current_device()
-        if driver.get_current_target() != target:
-            raise ValueError("--arch must match the active CUDA device for --load")
+def compile_kernel(source, target, *, options=None):
+    driver = triton.runtime.driver.active
+    device = driver.get_current_device()
+    if driver.get_current_target() != target:
+        raise ValueError("--arch must match the active CUDA device")
 
     with TemporaryDirectory(prefix="spruce-triton-jit-") as cache_dir:
         with triton.knobs.cache.scope():
             triton.knobs.cache.dir = cache_dir
             triton.knobs.cache.manager_class = None
+
+            # -- Time triton.compile
             start = perf_counter_ns()
             kernel = triton.compile(source, target=target, options=options)
-            compile_ns = perf_counter_ns() - start
+            triton_compile_ns = perf_counter_ns() - start
+    print_timing("triton-compile", triton_compile_ns)
 
-    print_timing("jit-compile", compile_ns)
-    if load:
-        binary = kernel.asm["cubin"]
-        start = perf_counter_ns()
-        module, *_ = driver.utils.load_binary(
-            kernel.name, binary, kernel.metadata.shared, device
-        )
-        load_ns = perf_counter_ns() - start
-        driver.utils.unload_module(module)
-        print_timing("jit-load", load_ns)
-        print_timing("jit-total", compile_ns + load_ns)
-    return kernel
+    # -- Time loading binary
+    start = perf_counter_ns()
+    binary = kernel.asm["cubin"]
+    module, *_ = driver.utils.load_binary(
+        kernel.name, binary, kernel.metadata.shared, device
+    )
+    load_binary_ns = perf_counter_ns() - start
+    driver.utils.unload_module(module)
+
+    # -- Time total
+    print_timing("triton-load-binary", load_binary_ns)
+    print_timing("triton-total", triton_compile_ns + load_binary_ns)
+
+
+@triton.jit
+def spmm(a_offsets, a_columns, a_values, b, c, n: tl.constexpr, BLOCK_N: tl.constexpr):
+    row = tl.program_id(0).to(tl.int64)
+    cols = tl.program_id(1).to(tl.int64) * BLOCK_N + tl.arange(0, BLOCK_N)
+    begin = tl.load(a_offsets + row)
+    end = tl.load(a_offsets + row + 1)
+    acc = tl.full((BLOCK_N,), 0, tl.float32)
+    for entry in range(begin, end):
+        k = tl.load(a_columns + entry).to(tl.int64)
+        lhs = tl.load(a_values + entry).to(tl.float32)
+        rhs = tl.load(b + k * n + cols, cols < n, other=0).to(tl.float32)
+        acc += lhs * rhs
+    tl.store(c + row * n + cols, acc, cols < n)
+
+
+def compile_spmm(arch, size):
+    """Compile and load the SpMM kernel without launching it."""
+    signature = {
+        "a_offsets": "*i32", "a_columns": "*i32", "a_values": "*fp16",
+        "b": "*fp16", "c": "*fp16", "n": "constexpr", "BLOCK_N": "constexpr",
+    }
+    source = ASTSource(spmm, signature, constexprs={"n": size, "BLOCK_N": 32})
+    compile_kernel(source, GPUTarget("cuda", arch, 32), options={"num_warps": 1})
+
+
+if __name__ == "__main__":
+    args = compiler_args(argparse.ArgumentParser(description=compile_spmm.__doc__))
+    compile_spmm(args.arch, args.size)
