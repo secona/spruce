@@ -7,10 +7,6 @@
 
 namespace spruce::eval {
 
-inline float denseRhsValue(int row, int col) {
-  return 0.25f * (1 + (row % 4 + col % 4) % 4);
-}
-
 inline void printSpMMProduct(int m, int n, int k,
                              const std::vector<float> &result) {
   std::size_t nnz = 0;

@@ -17,7 +17,12 @@ wget -nc https://suitesparse-collection-website.herokuapp.com/MM/Gset/G1.tar.gz
 tar xzf G1.tar.gz
 mv G1/G1.mtx .
 rm -rf G1 G1.tar.gz
-sed '1s/ coordinate integer / coordinate real /' G1.mtx > G1-real.mtx
+awk '
+  NR == 1 { sub(/ coordinate pattern /, " coordinate real "); print; next }
+  /^%/ || NF == 0 { print; next }
+  !dimensions { dimensions = 1; print; next }
+  { print $1, $2, 1 }
+' G1.mtx > G1-real.mtx
 
 # -- GD00_a.mtx ----------------------------------------------------------------
 wget -nc https://suitesparse-collection-website.herokuapp.com/MM/Pajek/GD00_a.tar.gz

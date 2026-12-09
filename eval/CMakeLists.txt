@@ -13,6 +13,9 @@ target_link_libraries(spruce-spmm PRIVATE Spruce CUDA::cudart)
 add_executable(spruce-mttkrp mttkrp/spruce_mttkrp.cpp)
 target_link_libraries(spruce-mttkrp PRIVATE Spruce CUDA::cudart)
 
+add_executable(spruce-tile-count spruce_tile_count.cpp)
+target_link_libraries(spruce-tile-count PRIVATE Spruce)
+
 # ------------------------------------------------------------------------------
 # cuSPARSE
 # ------------------------------------------------------------------------------

@@ -21,10 +21,7 @@ int main(int, char **argv) try {
       taco::makeCSR("A", {m, k}, a.rowOffsets, a.colIndices, a.values));
 
   taco::Tensor<float> B("B", {k, n}, taco::Dense);
-  for (int row = 0; row < k; ++row)
-    for (int col = 0; col < n; ++col)
-      B.insert({row, col}, denseRhsValue(row, col));
-  B.pack();
+  fillDense(B);
 
   taco::Tensor<float> C("C", {m, n}, taco::Dense);
 

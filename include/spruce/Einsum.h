@@ -43,6 +43,11 @@ public:
   /// Extents of the Einsum. Essentially a map from dimension to its length.
   std::map<char, int> extents;
 
+  /// Parse operand labels before the input tensors are available.
+  /// The returned views borrow from expression.
+  static llvm::SmallVector<llvm::StringRef>
+  parseInputLabels(llvm::StringRef expression);
+
   Einsum(std::string einsum, std::vector<Tensor> inputs);
 
   [[nodiscard]] std::map<char, int> getExtents() const { return extents; }

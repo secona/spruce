@@ -9,22 +9,29 @@
 
 namespace spruce {
 
-Einsum::Einsum(std::string expression, std::vector<Tensor> inputs)
-    : einsum(std::move(expression)) {
-  llvm::StringRef ref(einsum);
-
-  auto arrow = ref.find("->");
+llvm::SmallVector<llvm::StringRef>
+Einsum::parseInputLabels(llvm::StringRef expression) {
+  auto arrow = expression.find("->");
   if (arrow == llvm::StringRef::npos)
     throw std::invalid_argument("einsum requires an explicit output");
 
   llvm::SmallVector<llvm::StringRef> operands;
-  ref.take_front(arrow).split(operands, ',');
+  expression.take_front(arrow).split(operands, ',');
+  for (auto &labels : operands)
+    labels = labels.trim();
+  return operands;
+}
+
+Einsum::Einsum(std::string expression, std::vector<Tensor> inputs)
+    : einsum(std::move(expression)) {
+  llvm::StringRef ref(einsum);
+  auto operands = parseInputLabels(ref);
   if (operands.size() != inputs.size())
     throw std::invalid_argument(
         "einsum operand count differs from input count");
 
   for (size_t i = 0; i < inputs.size(); ++i) {
-    auto labels = operands[i].trim();
+    auto labels = operands[i];
     const auto &shape = inputs[i].getSizes();
     if (labels.size() != shape.size())
       throw std::invalid_argument(
@@ -42,7 +49,7 @@ Einsum::Einsum(std::string expression, std::vector<Tensor> inputs)
     insSizes.emplace_back(shape.begin(), shape.end());
   }
 
-  out = ref.drop_front(arrow + 2).trim().str();
+  out = ref.drop_front(ref.find("->") + 2).trim().str();
   for (size_t axis = 0; axis < out.size(); ++axis) {
     auto it = extents.find(out[axis]);
     if (it == extents.end())

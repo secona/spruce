@@ -23,6 +23,30 @@ inline int strToInt(const char *arg) {
   return std::atoi(arg);
 }
 
+inline float denseRhsValue(int row, int col) {
+  return 0.25f * (1 + (row % 4 + col % 4) % 4);
+}
+
+/// Fill and pack a tensor using the dense RHS pattern on its first two axes.
+inline void fillDense(taco::Tensor<float> &tensor) {
+  const auto &shape = tensor.getDimensions();
+  std::vector<int> coordinate(shape.size());
+  auto visit = [&](auto &&self, std::size_t axis) -> void {
+    if (axis == shape.size()) {
+      int row = coordinate.empty() ? 0 : coordinate[0];
+      int col = coordinate.size() < 2 ? 0 : coordinate[1];
+      tensor.insert(coordinate, denseRhsValue(row, col));
+      return;
+    }
+    for (int i = 0; i < shape[axis]; ++i) {
+      coordinate[axis] = i;
+      self(self, axis + 1);
+    }
+  };
+  visit(visit, 0);
+  tensor.pack();
+}
+
 inline void checkCuda(cudaError_t status) {
   if (status != cudaSuccess)
     throw std::runtime_error(cudaGetErrorString(status));
