@@ -1,44 +1,12 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# ------------------------------------------------------------------------------
-# Spruce
-# ------------------------------------------------------------------------------
-
-add_executable(spruce-spgemm exec/spgemm/spruce_spgemm.cpp)
-target_link_libraries(spruce-spgemm PRIVATE Spruce CUDA::cudart)
-
-add_executable(spruce-spmm exec/spmm/spruce_spmm.cpp)
-target_link_libraries(spruce-spmm PRIVATE Spruce CUDA::cudart)
-
-add_executable(spruce-mttkrp exec/mttkrp/spruce_mttkrp.cpp)
-target_link_libraries(spruce-mttkrp PRIVATE Spruce CUDA::cudart)
-
-add_executable(spruce-tile-count tile_count/spruce_tile_count.cpp)
-target_link_libraries(spruce-tile-count PRIVATE Spruce)
-
-# ------------------------------------------------------------------------------
-# cuSPARSE
-# ------------------------------------------------------------------------------
-
-if(TARGET CUDA::cudart AND TARGET CUDA::cusparse)
-  add_executable(cusparse-spmm exec/spmm/cusparse_spmm.cpp)
-  target_link_libraries(cusparse-spmm PRIVATE CUDA::cudart CUDA::cusparse taco)
-
-  add_executable(cusparse-spgemm exec/spgemm/cusparse_spgemm.cpp)
-  target_link_libraries(cusparse-spgemm PRIVATE CUDA::cudart CUDA::cusparse taco)
-endif()
-
-# ------------------------------------------------------------------------------
-# TACO
-# ------------------------------------------------------------------------------
-
-add_executable(taco-spgemm exec/spgemm/taco_spgemm.cpp)
-target_link_libraries(taco-spgemm PRIVATE taco CUDA::toolkit Spruce)
-
-add_executable(taco-spmm exec/spmm/taco_spmm.cpp)
-target_link_libraries(taco-spmm PRIVATE taco)
-
 add_subdirectory(nacho nacho EXCLUDE_FROM_ALL)
+add_subdirectory(exec)
+add_subdirectory(tile_count)
+add_subdirectory(jit)
+
+add_executable(spruce-selective-uploads selective_uploads.cpp)
+target_link_libraries(spruce-selective-uploads PRIVATE Spruce CUDA::cuda_driver)
 
 if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES AND NOT DEFINED ENV{CUDAARCHS})
   set(CMAKE_CUDA_ARCHITECTURES 86)
@@ -74,9 +42,3 @@ foreach(target IN ITEMS spruce-nacho-spgemm-kernel nacho-spgemm nacho-spmm)
   target_compile_options(${target} PRIVATE
     "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--extended-lambda>")
 endforeach()
-
-add_executable(spruce-selective-uploads selective_uploads.cpp)
-target_link_libraries(spruce-selective-uploads PRIVATE Spruce CUDA::cuda_driver)
-
-add_executable(spruce-jit jit/spruce_jit.cpp)
-target_link_libraries(spruce-jit PRIVATE Spruce)
