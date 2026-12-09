@@ -24,6 +24,7 @@ int main(int, char **argv) try {
 
     return sample;
   });
+  timings.print();
 } catch (const std::exception &error) {
   std::cerr << error.what() << '\n';
   return 1;
