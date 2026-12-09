@@ -111,7 +111,7 @@ def plot_counts(rows, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path, nargs="?",
-                        default=Path(__file__).with_name("tile_count.csv"))
+                        default=Path(__file__).with_name("out.csv"))
     parser.add_argument(
         "-o", "--output", type=Path, help="chart path (default: CSV basename with .png)"
     )

@@ -7,7 +7,7 @@ iterations=${2:-30}
 a="$eval_dir/data/a.mtx"
 b="$eval_dir/data/b.mtx"
 width=16
-mttkrp="$eval_dir/../test/data/mttkrp"
+mttkrp="$eval_dir/data/mttkrp"
 
 "$bin_dir/spruce-spgemm" "$warmup" "$iterations" "$a" "$b"
 "$bin_dir/cusparse-spgemm" "$warmup" "$iterations" "$a" "$b"

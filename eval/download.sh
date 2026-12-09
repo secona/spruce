@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Run from the `data` directory.
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/data" || exit 1
 
 # Some of the matrices need modifications in the header because TACO's reader
 # only accepts matrices with real values.

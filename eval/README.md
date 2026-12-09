@@ -1,5 +1,9 @@
 # Spruce Evaluation
 
+Benchmark fixtures live in `test/data` and are available through the
+`eval/data` symlink. Run `bash eval/download.sh` from the repository root
+to refresh the SuiteSparse matrices.
+
 ## SpMM runtime
 
 Pass a sparse Matrix Market matrix `A` of shape `M × K` and the number of
@@ -93,7 +97,7 @@ and `C` as real Matrix Market files.
 
 ```sh
 build/bin/spruce-mttkrp 0 1 \
-  test/data/mttkrp/x.tns test/data/mttkrp/b.mtx test/data/mttkrp/c.mtx
+  eval/data/mttkrp/x.tns eval/data/mttkrp/b.mtx eval/data/mttkrp/c.mtx
 ```
 
 The example yields `17x2 nonzero=4 sum=28`. The executable uses the Spruce
