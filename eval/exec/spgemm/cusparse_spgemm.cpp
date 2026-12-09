@@ -1,7 +1,7 @@
 // Adapted from:
 // https://github.com/NVIDIA/CUDALibrarySamples/blob/master/cuSPARSE/spgemm/spgemm_example.c
 
-#include "../common/CuSparseSupport.h"
+#include "../../common/CuSparseSupport.h"
 #include "Common.h"
 
 #include <optional>

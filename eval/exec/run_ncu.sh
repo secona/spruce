@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-eval_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+eval_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 bin_dir=${SPRUCE_BIN_DIR:-"$eval_dir/../build/bin"}
 
 usage() {

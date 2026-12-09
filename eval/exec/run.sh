@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-eval_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || exit 1
+eval_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
 bin_dir=${SPRUCE_BIN_DIR:-"$eval_dir/../build/bin"}
 warmup=${1:-5}
 iterations=${2:-30}

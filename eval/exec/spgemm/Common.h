@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../common/CommonSupport.h"
+#include "../../common/CommonSupport.h"
 
 #include <cstddef>
 #include <cuda_runtime_api.h>

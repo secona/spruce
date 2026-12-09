@@ -4,13 +4,13 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 # Spruce
 # ------------------------------------------------------------------------------
 
-add_executable(spruce-spgemm spgemm/spruce_spgemm.cpp)
+add_executable(spruce-spgemm exec/spgemm/spruce_spgemm.cpp)
 target_link_libraries(spruce-spgemm PRIVATE Spruce CUDA::cudart)
 
-add_executable(spruce-spmm spmm/spruce_spmm.cpp)
+add_executable(spruce-spmm exec/spmm/spruce_spmm.cpp)
 target_link_libraries(spruce-spmm PRIVATE Spruce CUDA::cudart)
 
-add_executable(spruce-mttkrp mttkrp/spruce_mttkrp.cpp)
+add_executable(spruce-mttkrp exec/mttkrp/spruce_mttkrp.cpp)
 target_link_libraries(spruce-mttkrp PRIVATE Spruce CUDA::cudart)
 
 add_executable(spruce-tile-count tile_count/spruce_tile_count.cpp)
@@ -21,10 +21,10 @@ target_link_libraries(spruce-tile-count PRIVATE Spruce)
 # ------------------------------------------------------------------------------
 
 if(TARGET CUDA::cudart AND TARGET CUDA::cusparse)
-  add_executable(cusparse-spmm spmm/cusparse_spmm.cpp)
+  add_executable(cusparse-spmm exec/spmm/cusparse_spmm.cpp)
   target_link_libraries(cusparse-spmm PRIVATE CUDA::cudart CUDA::cusparse taco)
 
-  add_executable(cusparse-spgemm spgemm/cusparse_spgemm.cpp)
+  add_executable(cusparse-spgemm exec/spgemm/cusparse_spgemm.cpp)
   target_link_libraries(cusparse-spgemm PRIVATE CUDA::cudart CUDA::cusparse taco)
 endif()
 
@@ -32,10 +32,10 @@ endif()
 # TACO
 # ------------------------------------------------------------------------------
 
-add_executable(taco-spgemm spgemm/taco_spgemm.cpp)
+add_executable(taco-spgemm exec/spgemm/taco_spgemm.cpp)
 target_link_libraries(taco-spgemm PRIVATE taco CUDA::toolkit Spruce)
 
-add_executable(taco-spmm spmm/taco_spmm.cpp)
+add_executable(taco-spmm exec/spmm/taco_spmm.cpp)
 target_link_libraries(taco-spmm PRIVATE taco)
 
 add_subdirectory(nacho nacho EXCLUDE_FROM_ALL)
@@ -64,7 +64,7 @@ target_include_directories(spruce-nacho-spgemm-kernel PUBLIC
   "${nacho_generated}" "${CMAKE_CURRENT_SOURCE_DIR}/nacho/runtime")
 target_link_libraries(spruce-nacho-spgemm-kernel PRIVATE CUDA::cudart)
 foreach(operation IN ITEMS spgemm spmm)
-  add_executable(nacho-${operation} "${operation}/nacho_${operation}.cu")
+  add_executable(nacho-${operation} "exec/${operation}/nacho_${operation}.cu")
   target_link_libraries(nacho-${operation} PRIVATE
     spruce-nacho-spgemm-kernel CUDA::toolkit CUDA::cudart Spruce)
 endforeach()

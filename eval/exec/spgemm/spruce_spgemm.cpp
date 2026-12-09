@@ -1,4 +1,4 @@
-#include "../common/SpruceBenchmark.h"
+#include "../../common/SpruceBenchmark.h"
 #include "spruce/Spruce.h"
 
 using namespace spruce::eval;
