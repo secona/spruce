@@ -63,7 +63,7 @@ int main(int, char **argv) try {
       CUDA_R_32F, alg, &workspaceBytes));
   auto workspace = allocateDevice<std::byte>(workspaceBytes);
 
-  BenchmarkResults timings;
+  BenchmarkResults timings("spmm", "cusparse");
   benchmark(warmup, iterations, timings, [&] {
     BenchmarkResults::Sample sample;
 

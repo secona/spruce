@@ -32,7 +32,7 @@ int main(int, char **argv) try {
   CudaEventTimer timer;
 
   std::vector<float> result;
-  BenchmarkResults timings;
+  BenchmarkResults timings("spmm", "nacho");
   benchmark(warmup, iterations, timings, [&] {
     BenchmarkResults::Sample sample;
 

@@ -24,7 +24,7 @@ int main(int argc, char **argv) try {
 
   checkCuda(cudaSetDevice(0));
   CudaEventTimer timer;
-  BenchmarkResults timings;
+  BenchmarkResults timings("mttkrp", "nacho");
   std::vector<float> result;
   benchmark(strToInt(argv[1]), strToInt(argv[2]), timings, [&] {
     BenchmarkResults::Sample sample;

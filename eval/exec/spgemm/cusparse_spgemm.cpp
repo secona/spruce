@@ -49,7 +49,7 @@ int main(int, char **argv) try {
   CuSparseSpGEMM spgemmDesc(rawSpGEMMDesc, cusparseSpGEMM_destroyDescr);
 
   CSRMatrix result;
-  BenchmarkResults timings;
+  BenchmarkResults timings("spgemm", "cusparse");
   std::optional<double> firstResult;
   benchmark(warmup, iterations, timings, [&] {
     BenchmarkResults::Sample sample;

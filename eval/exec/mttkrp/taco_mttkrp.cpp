@@ -22,7 +22,7 @@ int main(int argc, char **argv) try {
 
   std::vector<float> hostResult(std::size_t(rows) * rank);
   CudaEventTimer timer;
-  BenchmarkResults timings;
+  BenchmarkResults timings("mttkrp", "taco");
   benchmark(strToInt(argv[1]), strToInt(argv[2]), timings, [&] {
     result.setNeedsCompute(true);
     timer.start();

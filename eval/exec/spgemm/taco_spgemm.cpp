@@ -11,6 +11,7 @@ int main(int, char **argv) try {
   const char *aPath = argv[3];
   const char *bPath = argv[4];
 
+  checkCuda(cudaSetDevice(0));
   const auto a = copyCSR(taco::Tensor<double>(taco::read(aPath, taco::CSR)));
   const auto b = copyCSR(taco::Tensor<double>(taco::read(bPath, taco::CSR)));
 
@@ -18,36 +19,28 @@ int main(int, char **argv) try {
                                       a.colIndices, a.values));
   taco::Tensor<float> B(taco::makeCSR("B", {b.rows, b.cols}, b.rowOffsets,
                                       b.colIndices, b.values));
-  taco::Tensor<float> C("C", {a.rows, b.cols}, taco::CSR);
+  taco::Tensor<float> C("C", {a.rows, b.cols}, taco::Dense);
 
   taco::IndexVar i("i"), j("j"), k("k");
   C(i, k) = A(i, j) * B(j, k);
 
   auto stmt = C.getAssignment().concretize();
   stmt = taco::reorderLoopsTopologically(stmt);
-  const auto resultTensor =
-      C.getAssignment().getLhs().getTensorVar();
-  stmt = stmt.assemble(resultTensor, taco::AssembleStrategy::Insert, true);
-  auto queryStatement = stmt.as<taco::Assemble>().getQueries();
-  taco::IndexVar query;
-  if (taco::isa<taco::Where>(queryStatement)) {
-    query = queryStatement.as<taco::Where>().getConsumer().as<taco::Forall>()
-                .getIndexVar();
-  } else {
-    query = queryStatement.as<taco::Forall>().getIndexVar();
-  }
-  stmt = stmt.parallelize(i, taco::ParallelUnit::GPUBlock,
+  // Each GPU thread accumulates into a distinct dense output row.
+  taco::IndexVar rowBlock("row_block"), rowThread("row_thread");
+  constexpr int rowsPerBlock = 32;
+  stmt = stmt.split(i, rowBlock, rowThread, rowsPerBlock)
+             .parallelize(rowBlock, taco::ParallelUnit::GPUBlock,
                           taco::OutputRaceStrategy::NoRaces)
-             .parallelize(query, taco::ParallelUnit::GPUThread,
+             .parallelize(rowThread, taco::ParallelUnit::GPUThread,
                           taco::OutputRaceStrategy::NoRaces);
   C.compile(stmt);
   C.assemble();
 
-  checkCuda(cudaSetDevice(0));
   CudaEventTimer timer;
 
-  CSRMatrix result;
-  BenchmarkResults timings;
+  std::vector<float> result(std::size_t(a.rows) * b.cols);
+  BenchmarkResults timings("spgemm", "taco");
 
   benchmark(warmup, iterations, timings, [&] {
     BenchmarkResults::Sample sample;
@@ -56,7 +49,9 @@ int main(int, char **argv) try {
     timer.start();
     C.compute();
     sample.emplace_back("gpu-operation", timer.stop());
-    result = copyCSR(C);
+    const auto *values =
+        static_cast<const float *>(C.getStorage().getValues().getData());
+    std::copy_n(values, result.size(), result.begin());
 
     return sample;
   });

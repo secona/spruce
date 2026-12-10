@@ -33,7 +33,7 @@ int main(int argc, char **argv) try {
   auto workspace = allocateDevice<std::byte>(workspaceBytes);
 
   CudaEventTimer timer;
-  BenchmarkResults timings;
+  BenchmarkResults timings("mttkrp", "cusparse");
   benchmark(strToInt(argv[1]), strToInt(argv[2]), timings, [&] {
     timer.start();
     checkCuSparse(cusparseSpMM(handle.get(), op, op, &alpha, x.get(), rhs.get(),

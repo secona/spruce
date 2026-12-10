@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import csv
 import os
 import subprocess
 import sys
@@ -23,15 +24,31 @@ def main():
     "mttkrp": backends,
   }
 
+  writer = csv.writer(sys.stdout, lineterminator="\n")
+  writer.writerow(("op", "case", "backend", "phase", "ms"))
+  sys.stdout.flush()
   failed = False
   for op, case, _, *inputs in CASES:
     for backend in operation_backends[op]:
       executable = (bin_dir / f"{backend}-{op}").absolute()
       try:
-        subprocess.run([executable, warmup, iterations, *inputs], check=True)
+        result = subprocess.run(
+          [executable, warmup, iterations, *inputs],
+          stdout=subprocess.PIPE, text=True, check=True,
+        )
       except (OSError, subprocess.CalledProcessError) as error:
         print(f"{backend}-{op} ({case}): {error}", file=sys.stderr)
+        if isinstance(error, subprocess.CalledProcessError) and error.stdout:
+          print(error.stdout, end="", file=sys.stderr)
         failed = True
+        continue
+      for line in result.stdout.splitlines():
+        fields = line.split(",")
+        if len(fields) == 4 and fields[:2] == [op, backend]:
+          writer.writerow((op, case, *fields[1:]))
+        elif line:
+          print(line, file=sys.stderr)
+      sys.stdout.flush()
   return int(failed)
 
 

@@ -24,7 +24,7 @@ int main(int, char **argv) try {
   const spruce::TileSizes sizes;
   spruce::Kernel kernel("ij,jk->ik", {a, b}, sizes);
 
-  benchmarkSpruce(warmup, iterations, kernel, m, n,
+  benchmarkSpruce("spmm", warmup, iterations, kernel, m, n,
                   "m=" + std::to_string(m) + " n=" + std::to_string(n) +
                       " k=" + std::to_string(k));
 } catch (const std::exception &error) {

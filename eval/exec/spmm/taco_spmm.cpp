@@ -37,7 +37,7 @@ int main(int, char **argv) try {
   std::vector<float> result(std::size_t(m) * n);
   checkCuda(cudaSetDevice(0));
   CudaEventTimer timer;
-  BenchmarkResults timings;
+  BenchmarkResults timings("spmm", "taco");
   benchmark(warmup, iterations, timings, [&] {
     BenchmarkResults::Sample sample;
 

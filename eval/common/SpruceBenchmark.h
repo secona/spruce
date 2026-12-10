@@ -20,11 +20,12 @@ inline void printDenseProduct(int rows, int cols,
             << '\n';
 }
 
-void benchmarkSpruce(int warmup, int iterations, Kernel &kernel, int rows,
+void benchmarkSpruce(const char *operation, int warmup, int iterations,
+                     Kernel &kernel, int rows,
                      int cols, std::string_view dimensions) {
   const auto compilation = kernel.compile();
 
-  BenchmarkResults timings;
+  BenchmarkResults timings(operation, "spruce");
   std::vector<__half> result;
   {
     auto guard = kernel.makeCtxCurrent();

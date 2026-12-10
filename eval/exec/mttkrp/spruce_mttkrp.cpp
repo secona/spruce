@@ -26,7 +26,7 @@ int main(int, char **argv) try {
   int rank = B.getSizes()[1];
 
   benchmarkSpruce(
-      warmup, iterations, kernel, shape[0], rank,
+      "mttkrp", warmup, iterations, kernel, shape[0], rank,
       "i=" + std::to_string(shape[0]) + " j=" + std::to_string(shape[1]) +
           " k=" + std::to_string(shape[2]) + " r=" + std::to_string(rank));
 } catch (const std::exception &error) {

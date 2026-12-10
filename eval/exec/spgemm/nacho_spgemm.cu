@@ -16,7 +16,7 @@ int main(int, char **argv) try {
   CudaEventTimer timer;
 
   CSRMatrix result;
-  BenchmarkResults timings;
+  BenchmarkResults timings("spgemm", "nacho");
   benchmark(warmup, iterations, timings, [&] {
     BenchmarkResults::Sample sample;
 

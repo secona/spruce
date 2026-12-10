@@ -22,7 +22,7 @@ int main(int, char **argv) try {
 
   const int n = B.getSizes()[1];
 
-  benchmarkSpruce(warmup, iterations, kernel, shape[0], n,
+  benchmarkSpruce("spgemm", warmup, iterations, kernel, shape[0], n,
                   "m=" + std::to_string(shape[0]) + " n=" + std::to_string(n) +
                       " k=" + std::to_string(shape[1]));
 } catch (const std::exception &error) {

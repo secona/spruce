@@ -120,6 +120,9 @@ class BenchmarkResults {
 public:
   using Sample = std::vector<std::pair<std::string, double>>;
 
+  BenchmarkResults(std::string operation, std::string backend)
+      : operation(std::move(operation)), backend(std::move(backend)) {}
+
   void add(const std::string &phase, double milliseconds) {
     samples[phase].push_back(milliseconds);
   }
@@ -133,12 +136,15 @@ public:
     std::cout << std::setprecision(9);
     for (const auto &[phase, values] : samples) {
       for (const auto &value : values) {
-        std::cout << phase << ',' << value << '\n';
+        std::cout << operation << ',' << backend << ',' << phase << ',' << value
+                  << '\n';
       }
     }
   }
 
 private:
+  std::string operation;
+  std::string backend;
   std::map<std::string, std::vector<double>> samples;
 };
 
