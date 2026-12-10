@@ -6,15 +6,17 @@ from pathlib import Path
 
 
 DURATION = "gpu__time_duration.sum"
+TENSOR_INSTRUCTIONS = "smsp__inst_executed_pipe_tensor.sum"
 REGISTERS_PER_THREAD = "launch__registers_per_thread"
 STATIC_SHARED_MEMORY = "launch__shared_mem_per_block_static"
 DYNAMIC_SHARED_MEMORY = "launch__shared_mem_per_block_dynamic"
 THEORETICAL_OCCUPANCY = "sm__maximum_warps_per_active_cycle_pct"
 
 BACKEND_NAMES = {
-    "spruce-spgemm": "Spruce",
-    "cusparse-spgemm": "cuSPARSE",
-    "nacho-spgemm": "Nacho",
+    "spruce": "Spruce",
+    "cusparse": "cuSPARSE",
+    "nacho": "Nacho",
+    "taco": "TACO",
 }
 
 MICROSECONDS_PER_UNIT = {
@@ -32,11 +34,15 @@ def read_launches(log):
     reader = csv.reader(log, skipinitialspace=True)
     columns = []
     units = {}
+    case = None
     for row in reader:
         if not row:
             continue
 
-        if row[0] == "ID" and {"Process Name", "Kernel Name"}.issubset(row):
+        if row[0].startswith("# case "):
+            case = row[0][len("# case "):]
+            columns = []
+        elif row[0] == "ID" and {"Process Name", "Kernel Name"}.issubset(row):
             columns = row
             units = {}
         elif columns and not row[0] and len(row) == len(columns):
@@ -48,7 +54,9 @@ def read_launches(log):
                     f"line {reader.line_num}: expected {len(columns)} CSV "
                     f"fields, found {len(row)}"
                 )
-            yield dict(zip(columns, row)), units
+            launch = dict(zip(columns, row))
+            launch["case"] = case
+            yield launch, units
 
 
 def metric(launch, column, suffix=""):
@@ -74,12 +82,21 @@ def format_duration(launch, units):
 
 def print_report(launches):
     previous_process = None
+    previous_case = None
     for launch, units in launches:
         process = launch["Process Name"]
+        case = launch.get("case")
+        if case != previous_case:
+            if previous_case is not None:
+                print()
+            print(case)
+            previous_case = case
+            previous_process = None
         if process != previous_process:
             if previous_process is not None:
                 print()
-            print(BACKEND_NAMES.get(process, process))
+            backend = process.rsplit("-", 1)[0]
+            print(BACKEND_NAMES.get(backend, process))
             previous_process = process
 
         block = metric(launch, "Block Size")
@@ -90,7 +107,10 @@ def print_report(launches):
         occupancy = metric(launch, THEORETICAL_OCCUPANCY, "%")
 
         print(f"  [{launch['ID']}] {launch['Kernel Name']}")
-        print(f"      GPU duration: {format_duration(launch, units)}")
+        if DURATION in launch:
+            print(f"      GPU duration: {format_duration(launch, units)}")
+        if TENSOR_INSTRUCTIONS in launch:
+            print(f"      Tensor Core instructions: {metric(launch, TENSOR_INSTRUCTIONS)}")
         print(f"      Block: {block}  Grid: {grid}")
         print(
             f"      Registers/thread: {registers}  Shared memory: "
@@ -104,7 +124,7 @@ def print_report(launches):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path, help="log from eval/run_ncu.sh")
+    parser.add_argument("log", type=Path, help="raw Nsight Compute CSV output")
     args = parser.parse_args()
 
     try:
