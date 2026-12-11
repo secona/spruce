@@ -27,8 +27,10 @@ OPERATION_TITLES = {"spmm": "SpMM", "spgemm": "SpGEMM", "mttkrp": "MTTKRP"}
 
 def read_samples(source):
     reader = csv.DictReader(source)
-    if not {"op", "case", "backend", "phase", "ms"}.issubset(reader.fieldnames or ()):
-        raise ValueError("expected op,case,backend,phase,ms columns; regenerate the CSV with run.py")
+    columns = set(reader.fieldnames or ())
+    if not {"op", "backend", "phase", "ms"} <= columns or not {"name", "case"} & columns:
+        raise ValueError("expected op,name,backend,phase,ms columns (case is also accepted)")
+    name_column = "name" if "name" in columns else "case"
 
     samples = defaultdict(lambda: defaultdict(list))
     for row in reader:
@@ -36,7 +38,7 @@ def read_samples(source):
         if op not in OPERATION_TITLES or row["phase"] != "gpu-operation":
             continue
 
-        case, backend = row["case"], row["backend"]
+        case, backend = row[name_column], row["backend"]
         if not case or backend not in BACKEND_STYLES:
             raise ValueError(f"line {reader.line_num}: invalid {op} case or backend")
 
@@ -61,12 +63,13 @@ def format_operands(op, inputs):
 
 
 def plot_operation(op, samples, output):
+    recorded_cases = dict.fromkeys(case for case, _ in samples)
     operands = {
         name: format_operands(op, inputs)
         for operation, name, _, *inputs in CASES
-        if operation == op
+        if operation == op and name in recorded_cases
     }
-    for case, _ in samples:
+    for case in recorded_cases:
         operands.setdefault(case, case)
 
     figure, axes = plt.subplots(figsize=(max(6, 1.75 * len(operands)), 4), layout="constrained")
@@ -92,7 +95,7 @@ def plot_operation(op, samples, output):
 
 
 def main():
-    with Path("out.csv").open(newline="", encoding="utf-8") as source:
+    with Path(__file__).with_name("out.csv").open(newline="", encoding="utf-8") as source:
         samples = read_samples(source)
 
     for op in OPERATION_TITLES:
