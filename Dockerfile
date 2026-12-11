@@ -109,6 +109,8 @@ RUN cmake \
         --target all cusparse-spgemm
 
 ENV PATH="/src/spruce/build/bin:${PATH}"
+# TACO's generated .cpp shims include CUDA headers and need CUDA parsing.
+ENV TACO_NVCC="nvcc -x cu"
 WORKDIR /src/spruce/eval
 
 CMD ["bash"]

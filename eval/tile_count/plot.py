@@ -1,8 +1,6 @@
-"""Plot the percentage of dense work and tiles pruned by Spruce."""
-
 import argparse
 import csv
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import matplotlib
@@ -17,6 +15,7 @@ COUNT_COLUMNS = (
 SHORT_HEADER = ("case", *COUNT_COLUMNS)
 FULL_HEADER = ("case", "tile_size", "einsum", *COUNT_COLUMNS)
 OP_NAME_HEADER = ("op", "name", "tile_size", "einsum", *COUNT_COLUMNS)
+OPERATION_TITLES = {"spmm": "SpMM", "spgemm": "SpGEMM", "mttkrp": "MTTKRP"}
 
 
 def read_counts(source):
@@ -53,7 +52,7 @@ def read_counts(source):
     return rows
 
 
-def plot_counts(rows, destination):
+def plot_counts(rows, destination, title):
     runs = []
     for row in rows:
         if row["kind"] == "work":
@@ -90,7 +89,7 @@ def plot_counts(rows, destination):
     )
     palette = plt.get_cmap("Blues").with_extremes(bad="#eeeeee")
     heatmap = axes.imshow(values, cmap=palette, vmin=0, vmax=100, aspect="auto")
-    axes.set_title("Spruce tile pruning", loc="left", pad=16, fontweight="bold")
+    axes.set_title(title, loc="left", pad=16, fontweight="bold")
     axes.set_xticks(range(len(headings)), headings)
     axes.set_yticks(range(len(run_labels)), run_labels)
     axes.xaxis.tick_top()
@@ -112,21 +111,19 @@ def plot_counts(rows, destination):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("csv", type=Path, nargs="?",
-                        default=Path(__file__).with_name("out.csv"))
-    parser.add_argument(
-        "-o", "--output", type=Path, help="chart path (default: CSV basename with .png)"
-    )
-    args = parser.parse_args()
-    try:
-        with args.csv.open(newline="", encoding="utf-8") as source:
-            rows = read_counts(source)
-        output = args.output or args.csv.with_suffix(".png")
-        plot_counts(rows, output)
-    except (OSError, ValueError, csv.Error) as error:
-        parser.exit(1, f"{args.csv}: {error}\n")
-    print(output)
+    with Path(__file__).with_name("out.csv").open(newline="", encoding="utf-8") as source:
+        rows = read_counts(source)
+
+    by_operation = defaultdict(list)
+    for row in rows:
+        operation = row.get("op", row["case"].split("_", 1)[0])
+        by_operation[operation if operation in OPERATION_TITLES else "other"].append(row)
+
+    for operation, group in by_operation.items():
+        destination = f"tile_count_{operation}.png"
+        title = OPERATION_TITLES.get(operation, "Other operations")
+        plot_counts(group, destination, f"Spruce tile pruning · {title}")
+        print(destination)
 
 
 if __name__ == "__main__":
