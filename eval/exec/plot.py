@@ -1,5 +1,3 @@
-"""Plot median GPU execution times by tensor operands for each operation."""
-
 import csv
 import math
 import sys

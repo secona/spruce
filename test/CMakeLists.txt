@@ -1,27 +1,17 @@
-add_executable(TestEinsum TestEinsum.cpp)
-target_link_libraries(TestEinsum PRIVATE Spruce)
-add_test(NAME TestEinsum COMMAND TestEinsum)
+foreach(test_target IN ITEMS
+    TestEinsum TestTensor TestCodegenTiles TestSparsityPropagation TestTileTransfer)
+  add_executable(${test_target} ${test_target}.cpp)
+  target_link_libraries(${test_target} PRIVATE Spruce)
+  add_test(NAME ${test_target} COMMAND ${test_target})
+endforeach()
 
-add_executable(TestTensor TestTensor.cpp)
-target_link_libraries(TestTensor PRIVATE Spruce)
-target_compile_definitions(TestTensor PRIVATE
-  TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
-add_test(NAME TestTensor COMMAND TestTensor)
+foreach(test_target IN ITEMS TestTensor TestCodegenTiles TestSparsityPropagation)
+  target_compile_definitions(${test_target} PRIVATE
+    TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+endforeach()
 
-add_executable(TestCodegenTiles TestCodegenTiles.cpp)
-target_link_libraries(TestCodegenTiles PRIVATE Spruce CUDA::cuda_driver)
-target_compile_definitions(TestCodegenTiles PRIVATE
-  TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
-add_test(NAME TestCodegenTiles COMMAND TestCodegenTiles)
-set_tests_properties(TestCodegenTiles PROPERTIES TIMEOUT 10 SKIP_RETURN_CODE 77)
-
-add_executable(TestSparsityPropagation TestSparsityPropagation.cpp)
-target_link_libraries(TestSparsityPropagation PRIVATE Spruce)
-target_compile_definitions(TestSparsityPropagation PRIVATE
-  TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
-add_test(NAME TestSparsityPropagation COMMAND TestSparsityPropagation)
-
-add_executable(TestTileTransfer TestTileTransfer.cpp)
-target_link_libraries(TestTileTransfer PRIVATE Spruce CUDA::cuda_driver)
-add_test(NAME TestTileTransfer COMMAND TestTileTransfer)
-set_tests_properties(TestTileTransfer PROPERTIES SKIP_RETURN_CODE 77)
+foreach(test_target IN ITEMS TestCodegenTiles TestTileTransfer)
+  target_link_libraries(${test_target} PRIVATE CUDA::cuda_driver)
+  set_tests_properties(${test_target} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
+set_tests_properties(TestCodegenTiles PROPERTIES TIMEOUT 10)

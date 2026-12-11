@@ -1,9 +1,8 @@
 if(TARGET CUDA::cudart AND TARGET CUDA::cusparse)
-  add_executable(check-spgemm check_spgemm.cpp)
-  target_link_libraries(check-spgemm PRIVATE Spruce CUDA::cudart CUDA::cusparse taco)
-
-  add_executable(check-spmm check_spmm.cpp)
-  target_link_libraries(check-spmm PRIVATE Spruce CUDA::cudart CUDA::cusparse taco)
+  foreach(operation IN ITEMS spgemm spmm)
+    add_executable(check-${operation} check_${operation}.cpp)
+    target_link_libraries(check-${operation} PRIVATE Spruce CUDA::cudart CUDA::cusparse taco)
+  endforeach()
 endif()
 
 add_executable(check-mttkrp check_mttkrp.cpp)

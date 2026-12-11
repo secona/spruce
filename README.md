@@ -19,3 +19,12 @@ cmake --build build
 Build the `CudaTileBytecodeWriter` target in a compatible NVIDIA cuda-tile
 checkout against the same LLVM and MLIR build. Spruce looks for it in
 `../cuda-tile/build`. Set `SPRUCE_CUDA_TILE_BUILD_DIR` to override that path.
+
+## Running Scripts from Docker
+
+Run these from the root of Spruce.
+
+```
+docker run -d --gpus all --cap-add=SYS_ADMIN -v "$PWD/eval:/src/spruce/eval" spruce-eval bash /src/spruce/eval/run_all.sh
+docker run -d --gpus all --cap-add=SYS_ADMIN -v "$PWD/eval:/src/spruce/eval" spruce-eval bash /src/spruce/eval/plot_all.sh
+```

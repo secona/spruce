@@ -6,15 +6,25 @@ load_cache("${SPRUCE_CUDA_TILE_BUILD_DIR}" READ_WITH_PREFIX spruce_
 foreach(component IN ITEMS CudaTileDialect CudaTileBytecodeCommon CudaTileBytecodeWriter)
   unset(spruce_tile_library CACHE)
   find_library(spruce_tile_library ${component} REQUIRED
-    PATHS "${SPRUCE_CUDA_TILE_BUILD_DIR}/lib" NO_DEFAULT_PATH)
+    PATHS "${SPRUCE_CUDA_TILE_BUILD_DIR}/lib"
+    NO_DEFAULT_PATH
+  )
   add_library(${component} UNKNOWN IMPORTED GLOBAL)
   set_target_properties(${component} PROPERTIES IMPORTED_LOCATION "${spruce_tile_library}")
 endforeach()
 target_include_directories(CudaTileDialect INTERFACE
-  "${spruce_CUDA_TILE_SOURCE_DIR}/include" "${SPRUCE_CUDA_TILE_BUILD_DIR}/include" ${MLIR_INCLUDE_DIRS})
+  "${spruce_CUDA_TILE_SOURCE_DIR}/include"
+  "${SPRUCE_CUDA_TILE_BUILD_DIR}/include"
+  ${MLIR_INCLUDE_DIRS}
+)
 target_link_libraries(CudaTileDialect INTERFACE
-  MLIRIR MLIRControlFlowInterfaces MLIRFunctionInterfaces
-  MLIRInferTypeOpInterface MLIRSideEffectInterfaces MLIRViewLikeInterface)
+  MLIRIR
+  MLIRControlFlowInterfaces
+  MLIRFunctionInterfaces
+  MLIRInferTypeOpInterface
+  MLIRSideEffectInterfaces
+  MLIRViewLikeInterface
+)
 if(spruce_CUDA_TILE_ENABLE_TESTING)
   target_compile_definitions(CudaTileDialect INTERFACE TILE_IR_INCLUDE_TESTS=1)
 endif()

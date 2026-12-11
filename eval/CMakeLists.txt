@@ -19,22 +19,30 @@ enable_language(CUDA)
 
 set(nacho_generated "${CMAKE_CURRENT_BINARY_DIR}/nacho-generated")
 add_custom_command(
-  OUTPUT "${nacho_generated}/spgemm_gpu.cu" "${nacho_generated}/spgemm_gpu.h"
-  COMMAND $<TARGET_FILE:nacho_compiler> --kernels spgemm
-    --output-dir "${nacho_generated}"
+  OUTPUT
+    "${nacho_generated}/spgemm_gpu.cu"
+    "${nacho_generated}/spgemm_gpu.h"
+  COMMAND $<TARGET_FILE:nacho_compiler> --kernels spgemm --output-dir "${nacho_generated}"
   DEPENDS nacho_compiler
-  VERBATIM)
+  VERBATIM
+)
 add_library(spruce-nacho-spgemm-kernel STATIC
-  "${nacho_generated}/spgemm_gpu.cu" "${nacho_generated}/spgemm_gpu.h")
+  "${nacho_generated}/spgemm_gpu.cu"
+  "${nacho_generated}/spgemm_gpu.h"
+)
 target_include_directories(spruce-nacho-spgemm-kernel PUBLIC
-  "${nacho_generated}" "${CMAKE_CURRENT_SOURCE_DIR}/nacho/runtime")
+  "${nacho_generated}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/nacho/runtime"
+)
 target_link_libraries(spruce-nacho-spgemm-kernel PRIVATE CUDA::cudart)
+
 foreach(operation IN ITEMS spgemm spmm mttkrp)
   add_executable(nacho-${operation} "exec/${operation}/nacho_${operation}.cu")
   target_link_libraries(nacho-${operation} PRIVATE
     spruce-nacho-spgemm-kernel CUDA::toolkit CUDA::cudart Spruce)
 endforeach()
-# Use C++17 so nvcc can compile the TACO headers included by Common.h.
+
+# The Nacho benchmark sources include TACO's C++17 headers.
 foreach(target IN ITEMS spruce-nacho-spgemm-kernel nacho-spgemm nacho-spmm nacho-mttkrp)
   set_target_properties(${target} PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED ON)
   target_compile_options(${target} PRIVATE
