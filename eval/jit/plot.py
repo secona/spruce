@@ -171,11 +171,12 @@ def plot_phase_shares(phase_samples, output):
 
 
 def main():
-    with Path(__file__).with_name("out.csv").open(newline="", encoding="utf-8") as source:
+    directory = Path(__file__).parent
+    with (directory / "out.csv").open(newline="", encoding="utf-8") as source:
         samples, phase_samples = read_samples(source)
 
-    plot_line_graph(samples, "spruce-vs-triton-jit.png")
-    plot_phase_shares(phase_samples, "spruce-vs-triton-jit-phases.png")
+    plot_line_graph(samples, directory / "spruce-vs-triton-jit.png")
+    plot_phase_shares(phase_samples, directory / "spruce-vs-triton-jit-phases.png")
 
     for size, group in samples.items():
         prefix = f"{size}×{size} " if size else ""

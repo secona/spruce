@@ -95,12 +95,13 @@ def plot_operation(op, samples, output):
 
 
 def main():
-    with Path(__file__).with_name("out.csv").open(newline="", encoding="utf-8") as source:
+    directory = Path(__file__).parent
+    with (directory / "out.csv").open(newline="", encoding="utf-8") as source:
         samples = read_samples(source)
 
     for op in OPERATION_TITLES:
         if op in samples:
-            output = f"{op}.png"
+            output = directory / f"{op}.png"
             plot_operation(op, samples[op], output)
             print(output)
 

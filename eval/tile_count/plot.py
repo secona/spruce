@@ -111,7 +111,8 @@ def plot_counts(rows, destination, title):
 
 
 def main():
-    with Path(__file__).with_name("out.csv").open(newline="", encoding="utf-8") as source:
+    directory = Path(__file__).parent
+    with (directory / "out.csv").open(newline="", encoding="utf-8") as source:
         rows = read_counts(source)
 
     by_operation = defaultdict(list)
@@ -120,7 +121,7 @@ def main():
         by_operation[operation if operation in OPERATION_TITLES else "other"].append(row)
 
     for operation, group in by_operation.items():
-        destination = f"tile_count_{operation}.png"
+        destination = directory / f"tile_count_{operation}.png"
         title = OPERATION_TITLES.get(operation, "Other operations")
         plot_counts(group, destination, f"Spruce tile pruning · {title}")
         print(destination)
