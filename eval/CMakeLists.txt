@@ -6,9 +6,6 @@ add_subdirectory(check)
 add_subdirectory(tile_count)
 add_subdirectory(jit)
 
-add_executable(spruce-selective-uploads selective_uploads.cpp)
-target_link_libraries(spruce-selective-uploads PRIVATE Spruce CUDA::cuda_driver)
-
 if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES AND NOT DEFINED ENV{CUDAARCHS})
   set(CMAKE_CUDA_ARCHITECTURES 86)
 endif()
