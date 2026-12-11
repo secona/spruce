@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from common import CASES, bin_dir
-from run import backends
+from .run import backends
 
 
 TENSOR_INSTRUCTIONS = "smsp__inst_executed_pipe_tensor.sum"
