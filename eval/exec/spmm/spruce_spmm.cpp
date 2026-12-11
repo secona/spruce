@@ -21,7 +21,7 @@ int main(int, char **argv) try {
   spruce::Tensor b("B", {k, n});
   b.fillDensely();
 
-  const spruce::TileSizes sizes;
+  const spruce::TileSizes sizes{32};
   spruce::Kernel kernel("ij,jk->ik", {a, b}, sizes);
 
   benchmarkSpruce("spmm", warmup, iterations, kernel, m, n,

@@ -17,7 +17,7 @@ int main(int, char **argv) try {
   spruce::Tensor B("B");
   B.read(bPath);
 
-  spruce::Kernel kernel("ij,jk->ik", {A, B});
+  spruce::Kernel kernel("ij,jk->ik", {A, B}, spruce::TileSizes{32});
   const auto &shape = A.getSizes();
 
   const int n = B.getSizes()[1];

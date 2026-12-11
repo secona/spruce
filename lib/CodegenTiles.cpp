@@ -252,6 +252,10 @@ class PackedEinsum {
   Value edgeMask;
   std::map<char, Value> localCoordinates;
 
+  // This shape lowers to Tensor Core instructions on the Ampere target.
+  static constexpr int64_t mmaWidth = 32;
+  static constexpr int64_t mmaShape[] = {mmaWidth, mmaWidth};
+
   Value index(int64_t value) {
     return ct::ConstantOp::create(
         b, loc, scalarIndexType,
@@ -371,16 +375,96 @@ class PackedEinsum {
     return loop.getResult(0);
   }
 
-  Value reduce(Value slot, Value begin) {
+  ct::TileType mmaInputType() {
+    if (!llvm::equal(layout.spa.output.getTileShape(), mmaShape))
+      return {};
+
+    const char i = einsum.out[0], r = einsum.out[1];
+    const auto &ins = einsum.ins;
+    const auto &reduction = einsum.reductionIndices;
+    const auto &inputs = layout.spa.inputs;
+    if (ins.size() == 2 && reduction.size() == 1) {
+      const char k = reduction[0];
+      if (ins[0] != std::string{i, k} || ins[1] != std::string{k, r} ||
+          !llvm::equal(inputs[0].getTileShape(), mmaShape) ||
+          !llvm::equal(inputs[1].getTileShape(), mmaShape))
+        return {};
+    } else if (ins.size() == 3 && reduction.size() == 2) {
+      const char j = reduction[0], k = reduction[1];
+      constexpr int64_t xShape[] = {mmaWidth, 1, mmaWidth};
+      constexpr int64_t bShape[] = {1, mmaWidth};
+      if (ins[0] != std::string{i, j, k} || ins[1] != std::string{j, r} ||
+          ins[2] != std::string{k, r} ||
+          !llvm::equal(inputs[0].getTileShape(), xShape) ||
+          !llvm::equal(inputs[1].getTileShape(), bShape) ||
+          !llvm::equal(inputs[2].getTileShape(), mmaShape))
+        return {};
+    } else {
+      return {};
+    }
+
+    return ct::TileType::get(b.getContext(), mmaShape, b.getF16Type());
+  }
+
+  Value loadPacked(size_t operand, Value slot, Value offsets) {
+    auto base = ct::OffsetOp::create(
+        b, loc, args[operand],
+        times(slot, layout.spa.inputs[operand].getTileElements()));
+    auto ptr = ct::OffsetOp::create(b, loc, broadcast(base), offsets);
+    return load(valueType, ptr);
+  }
+
+  Value loadMatrix(size_t operand, Value slot, ct::TileType matrixType) {
+    return ct::ReshapeOp::create(b, loc, matrixType,
+                                 loadPacked(operand, slot, lanes));
+  }
+
+  Value accumulateMma(Value work, Value accumulator, Value zeroAccumulator,
+                      ct::TileType matrixType) {
+    const bool mttkrp = einsum.ins.size() == 3;
+    const size_t rhsOperand = mttkrp ? 2 : 1;
+    auto lhs = loadMatrix(0, scheduleAt(work), matrixType);
+    auto rhs = loadMatrix(rhsOperand, scheduleAt(work, rhsOperand), matrixType);
+    auto partial = ct::MmaFOp::create(b, loc, lhs, rhs,
+                                    mttkrp ? zeroAccumulator : accumulator);
+    if (!mttkrp)
+      return partial;
+
+    auto columns = localCoordinates.at(einsum.out[1]);
+    auto row = loadPacked(1, scheduleAt(work, 1), columns);
+    auto scales = ct::ReshapeOp::create(b, loc, matrixType, row);
+    auto scalesF32 = ct::FToFOp::create(b, loc, accumulator.getType(), scales);
+    auto scaled = ct::MulFOp::create(b, loc, partial, scalesF32,
+                                    ct::RoundingMode::NEAREST_EVEN);
+    return ct::AddFOp::create(b, loc, accumulator, scaled,
+                              ct::RoundingMode::NEAREST_EVEN);
+  }
+
+  Value reduce(Value slot, Value begin, ct::TileType matrixType) {
+    Value initial = zeroValue;
+    if (matrixType) {
+      auto accType = ct::TileType::get(b.getContext(), matrixType.getShape(),
+                                      b.getF32Type());
+      initial = ct::ConstantOp::create(
+          b, loc, accType,
+          DenseFPElementsAttr::get(accType, b.getF32FloatAttr(0).getValue()));
+    }
+
     auto end = scheduleAt(slot, 1);
     auto stride = index(einsum.ins.size() + einsum.reductionIndices.size());
     auto loop = ct::ForOp::create(
-        b, loc, begin, end, stride, ValueRange{zeroValue},
+        b, loc, begin, end, stride, ValueRange{initial},
         [&](OpBuilder &, Location, Value work, ValueRange acc) {
-          auto sum = accumulate(work, acc[0]);
+          Value sum = matrixType ? accumulateMma(work, acc[0], initial, matrixType)
+                                 : accumulate(work, acc[0]);
           ct::ContinueOp::create(b, loc, ValueRange{sum});
         });
-    return loop.getResult(0);
+    Value result = loop.getResult(0);
+    if (matrixType) {
+      result = ct::FToFOp::create(b, loc, matrixType, result);
+      result = ct::ReshapeOp::create(b, loc, valueType, result);
+    }
+    return result;
   }
 
   void setOutputCoordinates(Value slot) {
@@ -406,8 +490,8 @@ class PackedEinsum {
   void emitOutput(Value slot) {
     setOutputCoordinates(slot);
     auto begin = scheduleAt(slot);
-    Value result =
-        einsum.hasReduction() ? reduce(slot, begin) : product(loadSlots(begin));
+    Value result = einsum.hasReduction() ? reduce(slot, begin, mmaInputType())
+                                         : product(loadSlots(begin));
     if (edgeMask)
       result = ct::SelectOp::create(b, loc, edgeMask, result, zeroValue);
 

@@ -83,7 +83,7 @@ CSRMatrix runCuSparse(const CSRMatrix &a, const CSRMatrix &b) {
 
 std::vector<__half> runSpruce(const spruce::Tensor &a,
                               const spruce::Tensor &b) {
-  spruce::Kernel kernel("ij,jk->ik", {a, b});
+  spruce::Kernel kernel("ij,jk->ik", {a, b}, spruce::TileSizes{32});
   kernel.compile();
 
   std::vector<__half> result;

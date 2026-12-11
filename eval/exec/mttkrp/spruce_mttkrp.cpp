@@ -21,7 +21,8 @@ int main(int, char **argv) try {
   spruce::Tensor C("C");
   C.read(cPath);
 
-  spruce::Kernel kernel("ijk,jr,kr->ir", {X, B, C});
+  const spruce::TileSizes sizes{32, {{'j', 1}}};
+  spruce::Kernel kernel("ijk,jr,kr->ir", {X, B, C}, sizes);
   const auto &shape = X.getSizes();
   int rank = B.getSizes()[1];
 

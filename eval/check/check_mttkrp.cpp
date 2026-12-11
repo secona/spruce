@@ -53,7 +53,8 @@ int main(int argc, char **argv) try {
     throw std::invalid_argument("Incompatible MTTKRP input shapes");
 
   const auto expected = referenceMttkrp(x, b, c);
-  spruce::Kernel kernel("ijk,jr,kr->ir", {x, b, c});
+  const spruce::TileSizes sizes{32, {{'j', 1}}};
+  spruce::Kernel kernel("ijk,jr,kr->ir", {x, b, c}, sizes);
   kernel.compile();
   std::vector<__half> actual;
   {
