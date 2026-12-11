@@ -12,6 +12,6 @@ inline void assertCorrect(const float value, const float reference, int row,
     std::cerr << "Mismatch at (" << row << ", " << col << "):";
     std::cerr << "Spruce=" << value << ", " << referenceName << '=' << reference
               << '\n';
-    exit(1);
+    exit(80);
   }
 }

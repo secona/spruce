@@ -1,4 +1,4 @@
-"""Plot cold SpMM preparation and JIT timings from run.sh."""
+"""Plot cold SpMM preparation and JIT timings from run.py."""
 
 import argparse
 import csv

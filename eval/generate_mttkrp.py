@@ -1,6 +1,6 @@
 from random import Random
 
-from cases import MTTKRP_PERMUTATIONS, MTTKRP_SWEEP, mttkrp_data
+from common import MTTKRP_PERMUTATIONS, MTTKRP_SWEEP, mttkrp_data
 
 
 def base_entries():

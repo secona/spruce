@@ -126,7 +126,7 @@ whole `Kernel::compile()` call, including input preparation and device setup.
 
 ```sh
 cmake --build build --target spruce-jit
-(cd eval/jit && bash run.sh > out.csv && python -B plot.py)
+(cd eval/jit && python -B run.py && python -B plot.py)
 ```
 
 The script collects 20 cold SpMM samples per backend at each square dimension
@@ -139,7 +139,7 @@ line for each backend and prints the medians per size. A separate stacked bar
 chart shows the median phase times as percentages of their sum for each size
 and backend. The runner defaults to SM 8.6.
 Pass the GPU's compute capability as the first argument if it differs, for
-example `bash eval/jit/run.sh 90`.
+example `python -B eval/jit/run.py 90`.
 
 Run the Triton SpMM entry point in a Python environment with Triton installed.
 Each invocation uses a fresh temporary compiler cache and loads the cubin on

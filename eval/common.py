@@ -2,10 +2,12 @@ from pathlib import Path
 
 directory = Path(__file__).resolve().parent
 data = directory / "data"
+bin_dir = directory.parent / "build/bin"
 
 matmul = "ij,jk->ik"
 mttkrp = "ijk,jr,kr->ir"
 mttkrp_data = data / "mttkrp"
+
 MTTKRP_PERMUTATIONS = {
     "128x64x64": (0, 1, 2),
     "64x128x64": (1, 0, 2),

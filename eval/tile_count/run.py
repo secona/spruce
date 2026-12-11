@@ -5,29 +5,22 @@ import subprocess
 import sys
 from pathlib import Path
 
-EVAL_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(EVAL_DIR))
-
-from cases import CASES
+from common import CASES, bin_dir
 
 
 def main():
-  directory = Path(__file__).resolve().parent
-  executable = EVAL_DIR.parent / "build/bin/spruce-tile-count"
+  spruce_tile_count = bin_dir / "spruce-tile-count"
 
-  with (directory / "out.csv").open("w", encoding="utf-8", newline="") as output:
+  with Path(__file__).with_name("out.csv").open("w", encoding="utf-8", newline="") as output:
     writer = csv.writer(output)
-    writer.writerow((
-      "op", "name", "tile_size", "einsum", "kind", "labels", "dimensions",
-      "dense", "kept", "pruned", "pruned_pct",
-    ))
+    writer.writerow(("op", "name", "tile_size", "einsum", "kind", "labels", "dimensions", "dense", "kept", "pruned", "pruned_pct"))
     output.flush()
 
     for op, name, einsum, *operands in CASES:
       for width in (4, 8, 16):
         args = [op, name, str(width), einsum, *operands]
         print(*args, flush=True)
-        subprocess.run([executable, *args], stdout=output, check=True)
+        subprocess.run([spruce_tile_count, *args], stdout=output, check=True)
 
 
 if __name__ == "__main__":
