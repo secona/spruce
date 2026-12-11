@@ -1,5 +1,6 @@
 #include "spruce/CUDA.h"
 #include "spruce/Kernel.h"
+#include "taco/cuda.h"
 
 #include <iostream>
 #include <vector>
@@ -44,7 +45,7 @@ void testMatvec() {
   data.insert({0}, 2.0f);
   data.insert({1}, -3.0f);
 
-  Kernel kernel("ij, j -> i", {A, v}, {4, {{'i', 2}, {'j', 1}}});
+  Kernel kernel("ij,j->i", {A, v}, {4, {{'i', 2}, {'j', 1}}});
   auto result = runKernel(kernel);
 
   assert((result == std::vector<__half>{-4, -6, -8}));
@@ -175,6 +176,11 @@ int main() {
     return 77;
   }
   CHECK_CUDA(initResult);
+
+  // TACO packs host tensors. Spruce compiles and runs the CUDA Tile kernels.
+  taco::set_CUDA_codegen_enabled(false);
+  if (taco::should_use_CUDA_unified_memory())
+    taco::set_CUDA_unified_memory_enabled(false);
 
   testMatmul();
   testMatvec();
